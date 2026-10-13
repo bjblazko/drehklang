@@ -23,6 +23,8 @@
 #include "Cst816Driver.h"
 #include "EncoderPins.h"
 #include "Esp32AudioI2SDriver.h"
+#include "MjpegProbe.h"
+#include "MoviePlayer.h"
 #include "ToneOutput.h"
 #include "ToneSession.h"
 #include "GestureRecognizer.h"
@@ -611,6 +613,17 @@ void pollSerialCommands() {
           g_idleTimer.noteActivity(millis());
           g_screenManager.goHome();
           Serial.println("[where] 0");
+        } else if (strcmp(buf, "TASKS") == 0) {
+          drehklang::experiment::printTaskLoad(2000);
+        } else if (strncmp(buf, "MOVIE ", 6) == 0) {
+          // EXPERIMENT: picture and sound in step (MoviePlayer.h).
+          g_playback.stop();
+          g_idleTimer.noteActivity(millis());
+          g_display.setBacklight(g_backlightDuty);
+          drehklang::experiment::runMovie(buf + 6, g_audioDriver, g_lvglGlue);
+        } else if (strncmp(buf, "MJPEG ", 6) == 0) {
+          // EXPERIMENT: Motion-JPEG decode/push timing (MjpegProbe.h).
+          drehklang::experiment::runMjpegProbe(buf + 6, g_lvglGlue);
         } else if (strcmp(buf, "WHERE") == 0) {
           // The screen on top, as navigation::ScreenKind's value -- what a
           // scripted tour checks after each step.
