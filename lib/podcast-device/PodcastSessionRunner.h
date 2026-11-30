@@ -42,7 +42,12 @@ class PodcastSessionRunner {
   void fillInputs(podcast::SessionInputs &in, uint32_t nowMs) const;
   // The user said no: wait for the next slot.
   void skipUntilNextSlot(uint32_t nowMs) { lastSessionMs_ = nowMs; }
-  // Settings > Forget WLAN.
+  // Settings > WLAN: the network's name ("" when none is known), and
+  // forgetting it.
+  std::string wifiName() const {
+    const auto creds = credentials();
+    return creds ? creds->ssid : std::string();
+  }
   void forgetWifi();
   // "Update now": the next decision skips the timers.
   void requestNow() { manualRequest_.store(true); }

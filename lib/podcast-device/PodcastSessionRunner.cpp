@@ -71,6 +71,10 @@ void PodcastSessionRunner::fillInputs(podcast::SessionInputs &in, uint32_t nowMs
 void PodcastSessionRunner::forgetWifi() {
   blobs_.removeBlob(podcast::kWifiKey);
   storedCredentials_.reset();
+  if (fileCredentials_) {
+    files_.remove(podcast::kWifiFile);
+    fileCredentials_.reset();
+  }
 }
 
 std::optional<podcast::WifiCredentials> PodcastSessionRunner::credentials() const {

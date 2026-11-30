@@ -11,6 +11,7 @@
 #include "IconFont.h"
 #include "LvglButtonHelpers.h"
 #include "ScreenHelpers.h"
+#include "PodcastSessionRunner.h"
 #include "ScreenManager.h"
 #include "St77916Driver.h"
 #include "TextFont.h"
@@ -72,6 +73,10 @@ void ScreenManager::restoreBrowseAxis() {
 
 namespace {
 
+// Settings' refusals, in the middle of the screen like the menu's.
+constexpr ui_widgets::MessageAnchor kSettingsMessageAnchor{drivers::kLcdHorRes / 2,
+                                                          drivers::kLcdVerRes / 2};
+
 // One row per main-menu entry; adding a destination means adding a row
 // here. Since ADR 0018 the row order is also the carousel's order and the
 // bit order of the visibility setting, so rows are append-only: inserting
@@ -128,6 +133,10 @@ constexpr MenuEntry kMenuEntries[] = {
     {DREHKLANG_ICON_MIC, "Dictaphone",
      [](navigation::TabController &tabs) {
        tabs.activeStack().push(Screen{ScreenKind::Dictaphone, {}});
+     }},
+    {DREHKLANG_ICON_PODCASTS, "Podcasts",
+     [](navigation::TabController &tabs) {
+       tabs.activeStack().push(Screen{ScreenKind::Podcasts, {}});
      }},
 };
 constexpr int kMenuEntryCount =
@@ -286,6 +295,23 @@ const ScreenManager::SettingsRow
            self.render();
          },
          [](const ScreenManager &self) { return self.bluetoothSettingsValue(); }},
+        // The podcasts' network (podcasts design): it arrives as /wifi.txt;
+        // here it can only be forgotten.
+        {"WLAN",
+         [](ScreenManager &self) {
+           if (!self.podcastRunner_ || self.podcastRunner_->wifiName().empty()) {
+             self.refuse("Put wifi.txt on the card", kSettingsMessageAnchor);
+             return;
+           }
+           self.askQuestion("Forget this WLAN?", "Podcasts stop updating.", "Forget", [&self](bool yes) {
+             if (!yes) return;
+             self.podcastRunner_->forgetWifi();
+             self.render();
+           });
+         },
+         [](const ScreenManager &self) {
+           return self.podcastRunner_ ? self.podcastRunner_->wifiName() : std::string();
+         }},
         {"Brightness",
          [](ScreenManager &self) {
            self.tabs_.activeStack().push(Screen{ScreenKind::Brightness, {}});

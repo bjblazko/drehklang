@@ -49,6 +49,14 @@ struct EpisodeRef {
   const Episode *episode = nullptr;
 };
 
+// "2 Nov 2026" (UTC); "" for an unknown date.
+std::string listDate(int64_t unixSeconds);
+
+// An episode's second line in a list: its date and, in words, where it
+// stands -- "2 Nov 2026 · 21 min", "· 11 min left", "· not loaded",
+// "· queued", "· played".
+std::string episodeLine(const Episode &episode);
+
 // Every downloaded, unplayed episode of every podcast, newest first.
 std::vector<EpisodeRef> newEpisodes(const std::vector<PodcastState> &states);
 

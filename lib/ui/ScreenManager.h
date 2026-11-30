@@ -58,6 +58,7 @@
 #include "StereoLevels.h"
 #include "VisualizationSettings.h"
 #include "VuNeedle.h"
+#include "PodcastLibrary.h"
 
 #include <functional>
 
@@ -263,9 +264,12 @@ class ScreenManager : public input::KnobSink {
   void setEqualizer(signal::EqualizerSetting &equalizer) { equalizer_ = &equalizer; }
   // Podcast sessions (ScreenManagerPodcasts.cpp).
   void setPodcastRunner(podcast_device::PodcastSessionRunner &runner) { podcastRunner_ = &runner; }
+  void setPodcastLibrary(podcast::PodcastLibrary &library) { podcastLibrary_ = &library; }
   // A modal question before a session that would stop the music; `done`
   // gets the answer. Nothing happens while one is already open.
   void askPodcastSync(std::function<void(bool)> done);
+  // The same modal question for anything else: `yes` is the primary action.
+  void askQuestion(const char *question, const char *note, const char *yes, std::function<void(bool)> done);
   bool podcastQuestionOpen() const { return podcastAsk_ != nullptr; }
   // Shows the running session's progress, with Stop.
   void openPodcastSync();
@@ -414,6 +418,13 @@ class ScreenManager : public input::KnobSink {
   void applyPodcastProgress(uint32_t nowMs);
   static void onPodcastAskAnswered(lv_event_t *e);
   static void onPodcastStopClicked(lv_event_t *e);
+  static bool isPodcastList(navigation::ScreenKind kind);
+  void podcastListItems(const navigation::Screen &screen, std::vector<std::pair<std::string, int>> &items);
+  std::string podcastRowValue(const navigation::Screen &screen, int itemId) const;
+  std::string podcastCaption(const navigation::Screen &screen) const;
+  void onPodcastRow(const navigation::Screen &screen, int itemId);
+  void playEpisode(const podcast::EpisodeLocation &at);
+  static void onPodcastRowHeld(lv_event_t *e);
   // ScreenManagerDictaphone.cpp.
   void renderDictaphone();
   void renderRecording();
@@ -537,7 +548,7 @@ class ScreenManager : public input::KnobSink {
     void (*open)(ScreenManager &self);
     std::string (*value)(const ScreenManager &self) = nullptr;
   };
-  static constexpr int kSettingsRowCount = 10;
+  static constexpr int kSettingsRowCount = 11;
   static const SettingsRow kSettingsRows[kSettingsRowCount];
   // Music's browse axes (ADR 0021): which shelf the Library tab is
   // rooted on, remembered across reboots.
@@ -958,6 +969,12 @@ class ScreenManager : public input::KnobSink {
   lv_obj_t *deleteDialog_ = nullptr;
   // ScreenManagerPodcasts.cpp.
   podcast_device::PodcastSessionRunner *podcastRunner_ = nullptr;
+  podcast::PodcastLibrary *podcastLibrary_ = nullptr;
+  // The episode each row of New or a podcast's list stands for.
+  std::vector<podcast::EpisodeLocation> podcastRows_;
+  // A long press toggles played; the click LVGL sends after it must not
+  // also play the episode.
+  bool podcastRowHeld_ = false;
   lv_obj_t *podcastAsk_ = nullptr;
   std::function<void(bool)> podcastAskDone_;
   lv_obj_t *podcastStatus_ = nullptr;

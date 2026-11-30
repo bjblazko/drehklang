@@ -93,6 +93,12 @@ enum class ScreenKind {
   // kind above; past NowPlaying, so never restored -- a session ends in a
   // restart, and that boot must land where the user was, not here.
   PodcastSync,
+  // The podcast screens (podcasts design): the root with New, Update now
+  // and one row per podcast; every unplayed episode; one podcast's
+  // episodes. Appended like every kind above.
+  Podcasts,
+  PodcastsNew,
+  PodcastShow,
 };
 
 // Parameters a screen needs to render itself. Only the fields relevant

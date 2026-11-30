@@ -174,6 +174,26 @@ void test_episode_path_is_fat_safe() {
   TEST_ASSERT_TRUE((static_cast<unsigned char>(name[name.size() - 5]) & 0xC0) != 0xC0);
 }
 
+void test_list_date_and_state_line() {
+  TEST_ASSERT_EQUAL_STRING("2 Nov 2026", listDate(kBase).c_str());
+  TEST_ASSERT_EQUAL_STRING("", listDate(0).c_str());
+  Episode e;
+  e.publishedUnix = kBase;
+  e.durationSeconds = 1243;
+  e.state = EpisodeState::Listed;
+  TEST_ASSERT_EQUAL_STRING("2 Nov 2026 \xC2\xB7 not loaded", episodeLine(e).c_str());
+  e.state = EpisodeState::Requested;
+  TEST_ASSERT_EQUAL_STRING("2 Nov 2026 \xC2\xB7 queued", episodeLine(e).c_str());
+  e.state = EpisodeState::Downloaded;
+  TEST_ASSERT_EQUAL_STRING("2 Nov 2026 \xC2\xB7 21 min", episodeLine(e).c_str());
+  e.elapsedSeconds = 600;
+  TEST_ASSERT_EQUAL_STRING("2 Nov 2026 \xC2\xB7 11 min left", episodeLine(e).c_str());
+  e.state = EpisodeState::Played;
+  TEST_ASSERT_EQUAL_STRING("2 Nov 2026 \xC2\xB7 played", episodeLine(e).c_str());
+  e.publishedUnix = 0;
+  TEST_ASSERT_EQUAL_STRING("played", episodeLine(e).c_str());
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_first_seen_feed_brings_only_its_newest);
@@ -188,5 +208,6 @@ int main(int, char **) {
   RUN_TEST(test_unplayed_and_requested_toggles);
   RUN_TEST(test_new_episodes_across_feeds_newest_first);
   RUN_TEST(test_episode_path_is_fat_safe);
+  RUN_TEST(test_list_date_and_state_line);
   return UNITY_END();
 }

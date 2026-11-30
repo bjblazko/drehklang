@@ -412,6 +412,11 @@ void ScreenManager::render() {
                              static_cast<int>(i));
         }
         break;
+      case ScreenKind::Podcasts:
+      case ScreenKind::PodcastsNew:
+      case ScreenKind::PodcastShow:
+        podcastListItems(current, items);
+        break;
       case ScreenKind::Games:
         // A static table, like the Settings rows: the id is the row.
         for (int i = 0; i < games::kGameCount; ++i) {
@@ -591,6 +596,10 @@ void ScreenManager::renderList(
     } else if (current.kind == ScreenKind::Bluetooth) {
       secondaryText = bluetoothRowValue(items[i].second);
       if (!secondaryText.empty()) secondary = secondaryText.c_str();
+    } else if (isPodcastList(current.kind)) {
+      // An episode's state in a word or its time left (podcasts design).
+      secondaryText = podcastRowValue(current, items[i].second);
+      if (!secondaryText.empty()) secondary = secondaryText.c_str();
     } else if (current.kind == ScreenKind::Recordings &&
                static_cast<size_t>(items[i].second) < recordings_.size()) {
       // A recording's length (ADR 0032).
@@ -606,6 +615,19 @@ void ScreenManager::renderList(
       lv_obj_set_style_text_font(valueLabel, &drehklang_text_font_14, 0);
       lv_label_set_text(valueLabel, secondary);
       lv_obj_set_style_pad_column(btn, 10, 0);
+      // An episode's row is two lines: the title, then its date and state
+      // underneath -- both need the width (user, 2026-11-30).
+      if (current.kind == ScreenKind::PodcastsNew || current.kind == ScreenKind::PodcastShow) {
+        lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_row(btn, 2, 0);
+        if (label) {
+          lv_obj_set_flex_grow(label, 0);
+          lv_obj_set_width(label, lv_pct(100));
+        }
+        lv_obj_set_width(valueLabel, lv_pct(100));
+        lv_label_set_long_mode(valueLabel, LV_LABEL_LONG_DOT);
+      }
     }
 
     // After the year/number label exists: the title label flex-grows into
@@ -637,6 +659,10 @@ void ScreenManager::renderList(
 
     lv_obj_add_event_cb(btn, &ScreenManager::onListItemClicked,
                          LV_EVENT_CLICKED, itemContexts_.back().get());
+    if (current.kind == ScreenKind::PodcastsNew || current.kind == ScreenKind::PodcastShow) {
+      lv_obj_add_event_cb(btn, &ScreenManager::onPodcastRowHeld, LV_EVENT_LONG_PRESSED,
+                          itemContexts_.back().get());
+    }
   }
 
   // A list whose only rows are Browse by and Shuffle looks exactly like
@@ -697,6 +723,8 @@ const char *ScreenManager::emptyListText(const navigation::Screen &screen) const
   if (screen.kind == ScreenKind::Folder) return "Empty folder";
   if (screen.kind == ScreenKind::Videos) return "No films in /Videos\nSee the README";
   if (screen.kind == ScreenKind::Recordings) return "No recordings yet";
+  if (screen.kind == ScreenKind::PodcastsNew) return "Nothing new";
+  if (screen.kind == ScreenKind::PodcastShow) return "No episodes yet";
   if (library().tracks.empty()) return "Nothing scanned yet\nSettings > Rescan SD card";
   switch (screen.kind) {
     case ScreenKind::Genres:
@@ -854,7 +882,12 @@ std::string ScreenManager::captionTextFor(
     case ScreenKind::Dictaphone:
       return "Dictaphone";
     case ScreenKind::PodcastSync:
+    case ScreenKind::Podcasts:
       return "Podcasts";
+    case ScreenKind::PodcastsNew:
+      return "New";
+    case ScreenKind::PodcastShow:
+      return podcastCaption(screen);
     case ScreenKind::Recordings:
       return "Recordings";
     case ScreenKind::Recording:
@@ -1993,6 +2026,11 @@ void ScreenManager::onListItemClicked(lv_event_t *e) {
       break;
     case ScreenKind::Recordings:
       if (ctx->index >= 0) self->openRecording(static_cast<size_t>(ctx->index));
+      break;
+    case ScreenKind::Podcasts:
+    case ScreenKind::PodcastsNew:
+    case ScreenKind::PodcastShow:
+      self->onPodcastRow(current, ctx->itemId);
       break;
     case ScreenKind::Videos:
       if (ctx->index >= 0 && static_cast<size_t>(ctx->index) < self->videoTitles_.size()) {

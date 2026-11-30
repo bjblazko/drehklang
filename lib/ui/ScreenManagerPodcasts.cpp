@@ -6,7 +6,9 @@
 #include <lvgl.h>
 
 #include <cstdio>
+#include <ctime>
 
+#include "PodcastRules.h"
 #include "PodcastSessionRunner.h"
 #include "ScreenHelpers.h"
 #include "ScreenManager.h"
@@ -33,6 +35,23 @@ constexpr lv_coord_t kPodDetailY = 136;
 constexpr lv_coord_t kPodPercentY = 214;
 constexpr lv_coord_t kPodStopY = 262;
 constexpr uint32_t kPodRefreshMs = 500;
+// The podcast root's two action rows, before one row per podcast.
+constexpr int kPodNewRow = 0;
+constexpr int kPodUpdateRow = 1;
+constexpr int kPodFirstShowRow = 2;
+// A podcast's list shows this many episodes at a time (a feed can list
+// over a thousand); its last row leads to the next, older ones.
+constexpr size_t kPodPageSize = 100;
+constexpr int kPodOlderRow = -10;
+constexpr ui_widgets::MessageAnchor kPodMessageAnchor{drivers::kLcdHorRes / 2, drivers::kLcdVerRes / 2};
+
+// The clock, when a session has set it since power-up; 0 otherwise.
+int64_t podNowUnix() {
+  const time_t now = time(nullptr);
+  return now > 1700000000 ? static_cast<int64_t>(now) : 0;
+}
+
+
 
 lv_obj_t *podButton(lv_obj_t *parent, const char *text, lv_coord_t x, lv_coord_t y, lv_event_cb_t cb,
                     void *userData) {
@@ -74,8 +93,13 @@ const char *phaseText(Phase phase) {
 }  // namespace
 
 // Stopping the music is the user's call: asked in words, Not now beside
-// Load, Load the one primary action.
+// the action, which is the one primary button.
 void ScreenManager::askPodcastSync(std::function<void(bool)> done) {
+  askQuestion("Load new podcast episodes?", "Music stops meanwhile.", "Load", std::move(done));
+}
+
+void ScreenManager::askQuestion(const char *questionText, const char *noteText, const char *yesText,
+                                std::function<void(bool)> done) {
   if (podcastAsk_) return;
   podcastAskDone_ = std::move(done);
   podcastAsk_ = lv_obj_create(lv_layer_top());
@@ -88,15 +112,15 @@ void ScreenManager::askPodcastSync(std::function<void(bool)> done) {
   lv_obj_add_flag(podcastAsk_, LV_OBJ_FLAG_CLICKABLE);
 
   lv_obj_t *question = centredLabel(podcastAsk_, &drehklang_text_font_20, theme::ink(), kPodQuestionY);
-  lv_label_set_text(question, "Load new podcast episodes?");
+  lv_label_set_text(question, questionText);
   lv_obj_t *note = centredLabel(podcastAsk_, &drehklang_text_font_16, theme::structure(), kPodQuestionY + 56);
-  lv_label_set_text(note, "Music stops meanwhile.");
+  lv_label_set_text(note, noteText);
 
   const lv_coord_t left = (drivers::kLcdHorRes - 2 * kPodButtonWidth - kPodButtonGap) / 2;
   lv_obj_t *no = podButton(podcastAsk_, "Not now", left, kPodButtonY, onPodcastAskAnswered, this);
   theme::styleSecondaryButton(no);
   lv_obj_set_user_data(no, nullptr);
-  lv_obj_t *yes = podButton(podcastAsk_, "Load", left + kPodButtonWidth + kPodButtonGap, kPodButtonY,
+  lv_obj_t *yes = podButton(podcastAsk_, yesText, left + kPodButtonWidth + kPodButtonGap, kPodButtonY,
                             onPodcastAskAnswered, this);
   theme::stylePrimaryButton(yes);
   lv_obj_set_user_data(yes, yes);
@@ -180,6 +204,164 @@ void ScreenManager::applyPodcastProgress(uint32_t nowMs) {
                   static_cast<unsigned>(podcastKbPerSecond_));
   }
   lv_label_set_text(podcastPercent_, line);
+}
+
+// --- The podcast lists ---
+
+bool ScreenManager::isPodcastList(ScreenKind kind) {
+  return kind == ScreenKind::Podcasts || kind == ScreenKind::PodcastsNew || kind == ScreenKind::PodcastShow;
+}
+
+void ScreenManager::podcastListItems(const Screen &screen, std::vector<std::pair<std::string, int>> &items) {
+  podcastRows_.clear();
+  if (!podcastLibrary_) return;
+  const auto &states = podcastLibrary_->states();
+  if (screen.kind == ScreenKind::Podcasts) {
+    items.emplace_back("New", kPodNewRow);
+    items.emplace_back("Update now", kPodUpdateRow);
+    for (size_t i = 0; i < states.size(); ++i) {
+      items.emplace_back(states[i].title.empty() ? states[i].feedUrl : states[i].title,
+                         kPodFirstShowRow + static_cast<int>(i));
+    }
+  } else if (screen.kind == ScreenKind::PodcastsNew) {
+    for (const auto &ref : podcast::newEpisodes(states)) {
+      const size_t p = static_cast<size_t>(ref.podcast - states.data());
+      const size_t e = static_cast<size_t>(ref.episode - ref.podcast->episodes.data());
+      items.emplace_back(ref.episode->title, static_cast<int>(podcastRows_.size()));
+      podcastRows_.push_back(podcast::EpisodeLocation{p, e});
+    }
+  } else if (screen.params.row < states.size()) {
+    const auto &episodes = states[screen.params.row].episodes;
+    const size_t first = screen.params.genreId;
+    for (size_t e = first; e < episodes.size() && e < first + kPodPageSize; ++e) {
+      items.emplace_back(episodes[e].title, static_cast<int>(podcastRows_.size()));
+      podcastRows_.push_back(podcast::EpisodeLocation{screen.params.row, e});
+    }
+    if (episodes.size() > first + kPodPageSize) items.emplace_back("Older episodes", kPodOlderRow);
+  }
+}
+
+// A row's value: a count on the root; under an episode's title its date
+// and state in words (and in New, whose podcast it is).
+std::string ScreenManager::podcastRowValue(const Screen &screen, int itemId) const {
+  if (!podcastLibrary_) return "";
+  const auto &states = podcastLibrary_->states();
+  if (screen.kind == ScreenKind::Podcasts) {
+    if (itemId == kPodNewRow) {
+      const size_t count = podcast::newEpisodes(states).size();
+      return count ? std::to_string(count) : "";
+    }
+    if (itemId < kPodFirstShowRow) return "";
+    size_t count = 0;
+    for (const auto &e : states[itemId - kPodFirstShowRow].episodes) {
+      if (e.state == podcast::EpisodeState::Downloaded) ++count;
+    }
+    return count ? std::to_string(count) : "";
+  }
+  if (itemId < 0 || static_cast<size_t>(itemId) >= podcastRows_.size()) return "";
+  const podcast::EpisodeLocation at = podcastRows_[itemId];
+  const podcast::Episode &e = states[at.podcast].episodes[at.episode];
+  const std::string line = podcast::episodeLine(e);
+  if (screen.kind == ScreenKind::PodcastsNew) return states[at.podcast].title + " \xC2\xB7 " + line;
+  return line;
+}
+
+std::string ScreenManager::podcastCaption(const Screen &screen) const {
+  if (!podcastLibrary_) return "Podcasts";
+  const auto &states = podcastLibrary_->states();
+  return screen.params.row < states.size() ? states[screen.params.row].title : "Podcasts";
+}
+
+void ScreenManager::onPodcastRow(const Screen &screen, int itemId) {
+  if (!podcastLibrary_) return;
+  if (screen.kind == ScreenKind::Podcasts) {
+    if (itemId == kPodNewRow) {
+      tabs_.activeStack().push(Screen{ScreenKind::PodcastsNew, {}});
+      render();
+    } else if (itemId == kPodUpdateRow) {
+      if (podcastRunner_) podcastRunner_->requestNow();
+    } else {
+      navigation::ScreenParams params;
+      params.row = static_cast<uint16_t>(itemId - kPodFirstShowRow);
+      tabs_.activeStack().push(Screen{ScreenKind::PodcastShow, params});
+      render();
+    }
+    return;
+  }
+  // The click that follows a long press is not a tap on the row.
+  if (podcastRowHeld_) {
+    podcastRowHeld_ = false;
+    // A checkable row flips its own checked state on release; put the
+    // selection back the way the knob left it.
+    applyHighlight();
+    return;
+  }
+  if (itemId == kPodOlderRow) {
+    navigation::ScreenParams params = screen.params;
+    params.genreId += kPodPageSize;
+    tabs_.activeStack().push(Screen{ScreenKind::PodcastShow, params});
+    render();
+    return;
+  }
+  if (itemId < 0 || static_cast<size_t>(itemId) >= podcastRows_.size()) return;
+  const podcast::EpisodeLocation at = podcastRows_[itemId];
+  podcast::Episode &e = podcastLibrary_->episode(at);
+  if (e.state == podcast::EpisodeState::Downloaded || e.state == podcast::EpisodeState::Played) {
+    playEpisode(at);
+    return;
+  }
+  // Not on the card: ask for it, or take the request back. The next
+  // session loads it (podcasts design).
+  podcast::toggleRequested(e);
+  podcastLibrary_->save(at.podcast);
+  render();
+  if (e.state == podcast::EpisodeState::Requested) {
+    messages_.show("Loads with the next update", kPodMessageAnchor, millis());
+  }
+}
+
+// Plays from where the episode was left; a played one from its start.
+void ScreenManager::playEpisode(const podcast::EpisodeLocation &at) {
+  const podcast::Episode &e = podcastLibrary_->episode(at);
+  const uint32_t now = lv_tick_get();
+  const bool fromStart = e.state == podcast::EpisodeState::Played;
+  playback_.cue({e.filePath}, 0, false, playback::PlayScope::File, fromStart ? 0 : e.filePosition,
+                fromStart ? 0 : e.elapsedSeconds, now);
+  playback_.togglePlayPause(now);
+  goToNowPlaying();
+}
+
+void ScreenManager::onPodcastRowHeld(lv_event_t *e) {
+  auto *ctx = static_cast<ItemContext *>(lv_event_get_user_data(e));
+  ScreenManager *self = ctx->self;
+  if (!self->podcastLibrary_ || ctx->itemId < 0 ||
+      static_cast<size_t>(ctx->itemId) >= self->podcastRows_.size()) {
+    return;
+  }
+  const podcast::EpisodeLocation at = self->podcastRows_[ctx->itemId];
+  podcast::Episode &episode = self->podcastLibrary_->episode(at);
+  if (episode.state == podcast::EpisodeState::Downloaded) {
+    podcast::markPlayed(episode, podNowUnix());
+  } else if (episode.state == podcast::EpisodeState::Played) {
+    podcast::markUnplayed(episode);
+  } else {
+    return;
+  }
+  // Set before the release arrives: LVGL clicks a row after its long press.
+  self->podcastRowHeld_ = true;
+  self->podcastLibrary_->save(at.podcast);
+  if (self->haptics_) self->haptics_->feel(haptics::Feel::Hit, millis());
+  self->messages_.show(episode.state == podcast::EpisodeState::Played ? "Marked as played" : "Marked as new",
+                       kPodMessageAnchor, millis());
+  // The row's value changes in place: rebuilding the list now would
+  // delete the very row the finger is still on.
+  lv_obj_t *row = lv_event_get_target(e);
+  if (lv_obj_get_child_cnt(row) > 1) {
+    const std::string value = self->podcastRowValue(self->tabs_.activeStack().current(), ctx->itemId);
+    lv_label_set_text(lv_obj_get_child(row, 1), value.c_str());
+    // The value label's colour follows the row's selection state.
+    self->applyHighlight();
+  }
 }
 
 bool ScreenManager::exclusiveScreenOpen() const {

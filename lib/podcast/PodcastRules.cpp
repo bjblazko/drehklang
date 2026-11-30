@@ -133,6 +133,39 @@ void toggleRequested(Episode &episode) {
   }
 }
 
+std::string listDate(int64_t unixSeconds) {
+  if (unixSeconds <= 0) return "";
+  static const char *kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  const std::string iso = isoDate(unixSeconds);  // YYYY-MM-DD
+  const int month = std::stoi(iso.substr(5, 2));
+  const int day = std::stoi(iso.substr(8, 2));
+  return std::to_string(day) + " " + kMonths[month - 1] + " " + iso.substr(0, 4);
+}
+
+std::string episodeLine(const Episode &e) {
+  std::string state;
+  switch (e.state) {
+    case EpisodeState::Listed: state = "not loaded"; break;
+    case EpisodeState::Requested: state = "queued"; break;
+    case EpisodeState::Played: state = "played"; break;
+    case EpisodeState::Downloaded: {
+      const auto minutesUp = [](uint32_t s) { return (s + 59) / 60; };
+      if (e.durationSeconds == 0) break;
+      if (e.elapsedSeconds > 0 && e.elapsedSeconds < e.durationSeconds) {
+        state = std::to_string(minutesUp(e.durationSeconds - e.elapsedSeconds)) + " min left";
+      } else {
+        state = std::to_string(minutesUp(e.durationSeconds)) + " min";
+      }
+      break;
+    }
+  }
+  const std::string date = listDate(e.publishedUnix);
+  if (date.empty()) return state;
+  if (state.empty()) return date;
+  return date + " \xC2\xB7 " + state;
+}
+
 std::vector<EpisodeRef> newEpisodes(const std::vector<PodcastState> &states) {
   std::vector<EpisodeRef> refs;
   for (const auto &state : states) {

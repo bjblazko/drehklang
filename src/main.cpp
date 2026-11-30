@@ -7,6 +7,7 @@
 #include <esp_system.h>
 
 #include <cstring>
+#include <ctime>
 #include <optional>
 
 #include "AudioHooks.h"
@@ -48,6 +49,8 @@
 #include "BookmarkKeeper.h"
 #include "Bookmarks.h"
 #include "PlaybackResumeSource.h"
+#include "EpisodePositionKeeper.h"
+#include "PodcastLibrary.h"
 #include "PodcastSessionRunner.h"
 #include "SessionPolicy.h"
 #include "NavigationResumeSource.h"
@@ -305,6 +308,9 @@ drehklang::power::BatteryMonitor g_batteryMonitor;
 // Podcast sessions (podcasts design): WLAN, downloads, then a restart.
 drehklang::podcast_device::PodcastSessionRunner g_podcastRunner(g_nvsStore, g_nvsStore);
 std::optional<drehklang::podcast::SessionRecord> g_podcastRecord;
+drehklang::drivers::SdPodcastFiles g_podcastFiles;
+drehklang::podcast::PodcastLibrary g_podcastLibrary(g_podcastFiles);
+drehklang::podcast::EpisodePositionKeeper g_episodeKeeper(g_podcastLibrary);
 uint32_t g_podcastFinishedMs = 0;
 uint32_t g_lastInputMs = 0;
 drehklang::ui::BatteryIndicator g_batteryIndicator(g_batteryMonitor);
@@ -553,6 +559,7 @@ void setup() {
                         drehklang::drivers::kLcdHorRes);
     if (bootScreen) lv_obj_del(bootScreen);
     g_screenManager.setPodcastRunner(g_podcastRunner);
+    g_screenManager.setPodcastLibrary(g_podcastLibrary);
     if (g_podcastRecord) {
       constexpr drehklang::ui_widgets::MessageAnchor kCenter{
           drehklang::drivers::kLcdHorRes / 2, drehklang::drivers::kLcdVerRes / 2};
@@ -759,6 +766,19 @@ void applyRotation() {
   lv_obj_invalidate(lv_layer_top());
 }
 
+// What the player is doing, for the episode position keeper.
+drehklang::podcast::PlaybackView podcastPlaybackView(uint32_t now) {
+  return drehklang::podcast::PlaybackView{
+      g_playback.currentPath(), g_playback.filePosition(), g_playback.elapsedMs(now) / 1000,
+      g_playback.state() == drehklang::playback::PlaybackState::Playing};
+}
+
+// The clock, once a podcast session has set it since power-up; else 0.
+int64_t podcastNowUnix() {
+  const time_t now = time(nullptr);
+  return now > 1700000000 ? static_cast<int64_t>(now) : 0;
+}
+
 // Starts a podcast session: the music pauses (its place saved now -- the
 // session ends in a restart), the player gives its internal RAM back for
 // the WLAN, and the progress view comes up.
@@ -768,6 +788,7 @@ void beginPodcastSession(uint32_t now, bool displayWasDark) {
   }
   g_resumeScheduler.saveNow(now);
   g_bookmarkKeeper.saveNow(now);
+  if (g_playback.hasQueue()) g_episodeKeeper.tick(now, podcastPlaybackView(now));
   g_audioDriver.releaseDac();
   // Started by hand or answered: the progress is wanted on screen.
   if (!displayWasDark) g_idleTimer.noteActivity(now);
@@ -796,7 +817,17 @@ void tickPodcasts(uint32_t now, bool displayOn) {
   }
   static bool wasExporting = false;
   const bool exporting = drehklang::drivers::UsbMscStorage::exporting();
-  if (wasExporting && !exporting) g_podcastRunner.reloadFeeds();  // The card may hold new feeds.
+  if (wasExporting && !exporting) {
+    // The card may hold new feeds, or changed state files.
+    g_podcastRunner.reloadFeeds();
+    g_podcastLibrary.invalidate();
+  }
+  // Every 2 s, like the audiobook bookmarks: where an episode was left.
+  static uint32_t lastKeepMs = 0;
+  if (now - lastKeepMs >= 2000 && g_playback.hasQueue() && !exporting) {
+    lastKeepMs = now;
+    g_episodeKeeper.tick(now, podcastPlaybackView(now));
+  }
   wasExporting = exporting;
 
   static uint32_t lastCheckMs = 0;
@@ -1179,6 +1210,8 @@ void loop() {
   bool isPlayingNow =
       g_playback.state() == drehklang::playback::PlaybackState::Playing;
   if (g_wasPlaying && isPlayingNow && !g_audioDriver.isRunning()) {
+    // A podcast episode heard to the end is played (podcasts design).
+    g_episodeKeeper.trackFinished(g_playback.currentPath(), podcastNowUnix());
     g_playback.onTrackFinished(millis());
     g_screenManager.render();
   }
