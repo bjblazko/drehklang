@@ -61,6 +61,7 @@
 #include "SdFileLister.h"
 #include "SdFileOpener.h"
 #include "SdInit.h"
+#include "SdPodcastFiles.h"
 #include "Shuttle.h"
 #include "SleepTimer.h"
 #include "St77916Driver.h"
