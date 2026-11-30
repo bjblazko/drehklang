@@ -61,7 +61,7 @@ PodcastState sample(int episodes) {
   state.imageUrl = "https://example.org/c.jpg";
   state.etag = "\"abc\"";
   state.lastModified = "Mon, 02 Nov 2026 10:00:00 GMT";
-  state.lastCheckUnix = 1793613600;
+  state.newestSeenUnix = 1793613600;
   state.seenBefore = true;
   for (int i = 0; i < episodes; ++i) {
     Episode e;
@@ -91,7 +91,7 @@ void test_round_trip_keeps_every_field() {
   TEST_ASSERT_EQUAL_STRING(in.title.c_str(), out.title.c_str());
   TEST_ASSERT_EQUAL_STRING(in.etag.c_str(), out.etag.c_str());
   TEST_ASSERT_EQUAL_STRING(in.lastModified.c_str(), out.lastModified.c_str());
-  TEST_ASSERT_EQUAL_INT64(in.lastCheckUnix, out.lastCheckUnix);
+  TEST_ASSERT_EQUAL_INT64(in.newestSeenUnix, out.newestSeenUnix);
   TEST_ASSERT_TRUE(out.seenBefore);
   TEST_ASSERT_EQUAL(300, out.episodes.size());
   const Episode &a = in.episodes[299];

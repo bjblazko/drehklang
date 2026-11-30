@@ -56,7 +56,7 @@ std::vector<uint8_t> encodeState(const PodcastState &s) {
   w.str(s.imageUrl);
   w.str(s.etag);
   w.str(s.lastModified);
-  w.i64(s.lastCheckUnix);
+  w.i64(s.newestSeenUnix);
   w.u8(s.seenBefore ? 1 : 0);
   w.u32(static_cast<uint32_t>(s.episodes.size()));
   for (const auto &e : s.episodes) writeEpisode(w, e);
@@ -72,7 +72,7 @@ bool decodeState(const std::vector<uint8_t> &bytes, PodcastState &out) {
   s.imageUrl = r.str();
   s.etag = r.str();
   s.lastModified = r.str();
-  s.lastCheckUnix = r.i64();
+  s.newestSeenUnix = r.i64();
   s.seenBefore = r.u8() != 0;
   uint32_t count = r.u32();
   if (!r.ok() || count > kMaxEpisodes) return false;

@@ -27,7 +27,9 @@ struct Episode {
 // One subscribed feed and every episode it lists, newest first.
 struct PodcastState {
   std::string feedUrl, title, imageUrl, etag, lastModified;
-  int64_t lastCheckUnix = 0;
+  // The newest publication date the feed had at the last session: what
+  // "a new episode" is measured against, so no clock is needed for it.
+  int64_t newestSeenUnix = 0;
   // False until the first session chose its downloads: a feed seen for
   // the first time brings only its newest episode.
   bool seenBefore = false;
