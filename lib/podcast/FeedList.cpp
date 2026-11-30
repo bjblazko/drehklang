@@ -22,27 +22,6 @@ std::string lower(std::string_view s) {
   return out;
 }
 
-// The value of attribute `name` inside one tag's text, or empty.
-std::string attribute(std::string_view tag, std::string_view name) {
-  size_t pos = 0;
-  while ((pos = tag.find(name, pos)) != std::string_view::npos) {
-    bool startsWord = pos > 0 && std::isspace(static_cast<unsigned char>(tag[pos - 1]));
-    size_t eq = pos + name.size();
-    while (eq < tag.size() && std::isspace(static_cast<unsigned char>(tag[eq]))) ++eq;
-    if (startsWord && eq < tag.size() && tag[eq] == '=') {
-      size_t q = eq + 1;
-      while (q < tag.size() && std::isspace(static_cast<unsigned char>(tag[q]))) ++q;
-      if (q < tag.size() && (tag[q] == '"' || tag[q] == '\'')) {
-        size_t end = tag.find(tag[q], q + 1);
-        if (end == std::string_view::npos) return {};
-        return decodeEntities(tag.substr(q + 1, end - q - 1));
-      }
-    }
-    pos += name.size();
-  }
-  return {};
-}
-
 }  // namespace
 
 std::string normalizeFeedUrl(std::string_view url) {
@@ -75,7 +54,7 @@ std::vector<std::string> parseOpml(std::string_view xml) {
   while ((pos = xml.find("<outline", pos)) != std::string_view::npos) {
     size_t end = xml.find('>', pos);
     if (end == std::string_view::npos) break;
-    std::string url = attribute(xml.substr(pos, end - pos), "xmlUrl");
+    std::string url = xmlAttribute(xml.substr(pos, end - pos), "xmlUrl");
     if (!url.empty()) urls.push_back(std::string(trim(url)));
     pos = end;
   }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cctype>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -72,6 +73,29 @@ inline std::string decodeEntities(std::string_view text) {
     out += text[i];
   }
   return out;
+}
+
+// The value of attribute `name` inside one tag's text ("enclosure url=..."),
+// entities decoded; empty when the tag has no such attribute.
+inline std::string xmlAttribute(std::string_view tag, std::string_view name) {
+  auto space = [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; };
+  size_t pos = 0;
+  while ((pos = tag.find(name, pos)) != std::string_view::npos) {
+    bool startsWord = pos > 0 && space(tag[pos - 1]);
+    size_t eq = pos + name.size();
+    while (eq < tag.size() && space(tag[eq])) ++eq;
+    if (startsWord && eq < tag.size() && tag[eq] == '=') {
+      size_t q = eq + 1;
+      while (q < tag.size() && space(tag[q])) ++q;
+      if (q < tag.size() && (tag[q] == '"' || tag[q] == '\'')) {
+        size_t end = tag.find(tag[q], q + 1);
+        if (end == std::string_view::npos) return {};
+        return decodeEntities(tag.substr(q + 1, end - q - 1));
+      }
+    }
+    pos += name.size();
+  }
+  return {};
 }
 
 }  // namespace drehklang::podcast
