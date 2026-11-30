@@ -75,6 +75,7 @@ bool pump(HTTPClient &http, const std::function<bool(const uint8_t *, size_t)> &
 }  // namespace
 
 podcast::FetchResult HttpFetch::get(const std::string &url, const std::map<std::string, std::string> &headers,
+                                    const std::function<bool(const podcast::FetchResult &)> &onHeaders,
                                     const std::function<bool(const uint8_t *, size_t)> &sink,
                                     const std::atomic<bool> &cancel) {
   podcast::FetchResult result;
@@ -97,7 +98,10 @@ podcast::FetchResult HttpFetch::get(const std::string &url, const std::map<std::
       continue;
     }
     fillHeaders(http, result);
-    if (result.status == 200 || result.status == 206) result.closedCleanly = pump(http, sink, cancel);
+    const bool wanted = onHeaders(result);
+    if (wanted && (result.status == 200 || result.status == 206)) {
+      result.closedCleanly = pump(http, sink, cancel);
+    }
     http.end();
     return result;
   }

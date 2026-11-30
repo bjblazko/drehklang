@@ -2,12 +2,39 @@
 
 #include <SD_MMC.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "StateFiles.h"
 
 namespace drehklang::drivers {
+
+// An episode's ".part", kept open while it downloads. Flushed every MB,
+// so a power cut keeps nearly all of it and the download resumes there
+// (FAT records a file's size only on flush/close).
+class SdPartWriter : public podcast::PartWriter {
+ public:
+  explicit SdPartWriter(fs::File file) : file_(file) {}
+  ~SdPartWriter() override { close(); }
+  bool write(const uint8_t *data, size_t len) override {
+    if (file_.write(data, len) != len) return false;
+    sinceFlush_ += len;
+    if (sinceFlush_ >= kFlushEvery) {
+      file_.flush();
+      sinceFlush_ = 0;
+    }
+    return true;
+  }
+  void close() override {
+    if (file_) file_.close();
+  }
+
+ private:
+  static constexpr size_t kFlushEvery = 1024 * 1024;
+  fs::File file_;
+  size_t sinceFlush_ = 0;
+};
 
 // podcast::Files on the SD card. Never prints: it runs in the podcast
 // session's task, and on the main loop during playback.
@@ -65,6 +92,13 @@ class SdPodcastFiles : public podcast::Files {
     const uint64_t bytes = file.size();
     file.close();
     return bytes;
+  }
+
+  std::unique_ptr<podcast::PartWriter> openPart(const std::string &path, bool append) override {
+    makeParents(path);
+    fs::File file = SD_MMC.open(path.c_str(), append ? FILE_APPEND : FILE_WRITE);
+    if (!file) return nullptr;
+    return std::make_unique<SdPartWriter>(file);
   }
 
   // Creates every missing folder above `path`.

@@ -1,12 +1,22 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "PodcastState.h"
 
 namespace drehklang::podcast {
+
+// A file being written piece by piece: an episode's ".part".
+class PartWriter {
+ public:
+  virtual ~PartWriter() = default;
+  virtual bool write(const uint8_t *data, size_t len) = 0;
+  // Everything written so far is on the card afterwards.
+  virtual void close() = 0;
+};
 
 // The card, as the podcast feature needs it. SdPodcastFiles
 // (lib/drivers-sd/) is the device's; tests use an in-memory one.
@@ -25,7 +35,34 @@ class Files {
   virtual std::vector<std::string> list(const std::string &dir) = 0;
   virtual uint64_t freeBytes() = 0;
   virtual uint64_t size(const std::string &path) = 0;
+  // Writes to `path`, after what it holds (`append`) or from empty. This
+  // default collects the bytes and writes them on close() -- fine for
+  // tests; the SD card's keeps a file open.
+  virtual std::unique_ptr<PartWriter> openPart(const std::string &path, bool append);
 };
+
+namespace detail {
+class BufferedPartWriter : public PartWriter {
+ public:
+  BufferedPartWriter(Files &files, std::string path, bool append) : files_(files), path_(std::move(path)) {
+    if (append) files_.read(path_, bytes_);
+  }
+  bool write(const uint8_t *data, size_t len) override {
+    bytes_.insert(bytes_.end(), data, data + len);
+    return true;
+  }
+  void close() override { files_.write(path_, bytes_); }
+
+ private:
+  Files &files_;
+  std::string path_;
+  std::vector<uint8_t> bytes_;
+};
+}  // namespace detail
+
+inline std::unique_ptr<PartWriter> Files::openPart(const std::string &path, bool append) {
+  return std::make_unique<detail::BufferedPartWriter>(*this, path, append);
+}
 
 inline constexpr const char *kStateDir = "/drehklang/podcasts";
 

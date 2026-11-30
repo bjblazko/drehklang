@@ -15,6 +15,7 @@ class HttpFetch : public podcast::Fetcher {
   static constexpr uint32_t kTimeoutMs = 15000;
 
   podcast::FetchResult get(const std::string &url, const std::map<std::string, std::string> &headers,
+                           const std::function<bool(const podcast::FetchResult &)> &onHeaders,
                            const std::function<bool(const uint8_t *, size_t)> &sink,
                            const std::atomic<bool> &cancel) override;
 };
