@@ -28,6 +28,9 @@ struct FeedChannel {
 class RssParser {
  public:
   static constexpr size_t kMaxField = 512;
+  // An enclosure URL is kept whole or not at all: a cut one would be a
+  // download that fails every session. Tracker chains make them long.
+  static constexpr size_t kMaxUrl = 2048;
 
   explicit RssParser(std::function<void(const FeedItem &)> onItem);
   void feed(const char *data, size_t len);

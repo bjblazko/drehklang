@@ -123,8 +123,19 @@ void test_large_description_is_not_kept() {
   TEST_ASSERT_EQUAL(2, items.size());
   for (const auto &item : items) {
     TEST_ASSERT_TRUE(item.title.size() <= 512);
-    TEST_ASSERT_TRUE(item.enclosureUrl.size() <= 512);
   }
+}
+
+void test_long_enclosure_urls_are_kept_whole_or_skipped() {
+  std::string longUrl = "https://tracker.example/" + std::string(1500, 'a') + "/ep.mp3";
+  std::string tooLong = "https://tracker.example/" + std::string(3000, 'b') + "/ep.mp3";
+  std::string xml = "<rss><channel><title>T</title>"
+                    "<item><title>Lang</title><enclosure url=\"" + longUrl + "\" length=\"1\"/></item>"
+                    "<item><title>Zu lang</title><enclosure url=\"" + tooLong + "\" length=\"1\"/></item>"
+                    "</channel></rss>";
+  auto items = parseAll(xml, 333);
+  TEST_ASSERT_EQUAL(1, items.size());
+  TEST_ASSERT_EQUAL_STRING(longUrl.c_str(), items[0].enclosureUrl.c_str());
 }
 
 int main(int, char **) {
@@ -137,5 +148,6 @@ int main(int, char **) {
   RUN_TEST(test_rfc822_with_offset);
   RUN_TEST(test_split_at_every_byte);
   RUN_TEST(test_large_description_is_not_kept);
+  RUN_TEST(test_long_enclosure_urls_are_kept_whole_or_skipped);
   return UNITY_END();
 }

@@ -134,7 +134,8 @@ void RssParser::startElement(const std::string &name, const std::string &tag) {
     return;
   }
   if (inItem_ && depth == itemDepth_ + 1 && name == "enclosure" && item_.enclosureUrl.empty()) {
-    appendCapped(item_.enclosureUrl, xmlAttribute(tag, "url"));
+    std::string url = xmlAttribute(tag, "url");
+    if (url.size() <= kMaxUrl) item_.enclosureUrl = std::move(url);
     appendCapped(item_.mimeType, xmlAttribute(tag, "type"));
     item_.lengthBytes = std::strtoull(xmlAttribute(tag, "length").c_str(), nullptr, 10);
     return;

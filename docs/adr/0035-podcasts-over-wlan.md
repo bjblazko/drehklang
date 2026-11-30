@@ -101,8 +101,8 @@ Bugs found on the device, in order:
    `assert failed: spi_flash_disable_interrupts_caches_and_other_cpu ...
    (esp_task_stack_is_sane_cache_disabled())` (core dump,
    `scripts/read-coredump.sh`). With no session record written, every
-   boot started the next session 30 s later. Fix: decision 7's
-   persistResults() on the main loop.
+   boot started the next session 30 s later. Fix: persistResults() on
+   the main loop (Consequences).
 2. **A session started by hand left the display dark** (the progress was
    drawn to nobody). Fix: a session the user asked for wakes it.
 3. **A long-pressed row's value turned almost invisible**: the row is
