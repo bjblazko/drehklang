@@ -535,6 +535,23 @@ so a log or a screenshot always names the source it came from.
 - **On the new toolchain `uint32_t` is `unsigned long`**, so
   `std::min(uint32_value, 31u)` no longer compiles; give the type
   explicitly (`std::min<uint32_t>`).
+- **WLAN costs internal RAM the player needs** (ADR 0035, measured
+  2026-11-30): linking it at all 16.6 KB, `Network.begin()` 16.8 KB that
+  never come back, the driver 24.4 KB. Playback and WLAN never run
+  together; a podcast session ends in `esp_restart()`. mbedTLS must be
+  redirected to PSRAM at run time (`mbedtls_platform_set_calloc_free`),
+  or HTTPS fails at once. A core rebuilt with `custom_sdkconfig` has no
+  `arduino_tinyusb` (no Serial, no USB drive) -- not a way out.
+- **A task whose stack is in PSRAM must not write NVS or flash.** The
+  write disables the cache PSRAM hangs off and asserts
+  (`esp_task_stack_is_sane_cache_disabled`); the podcast session crashed
+  in a loop that way (2026-11-30). Hand the write to the main loop.
+- **Driving podcasts without a hand on it:** `POD` (session state,
+  internal free), `PODNOW` (a session now). Every fresh boot (also after a
+  flash) starts a session after 30 s idle when `wifi.txt` or stored
+  credentials exist -- flashing during one fails with "No serial data
+  received"; wait for its restart.
+
 ## Where things are documented (so you add to the right place)
 
 - **Pure hardware facts** (pinout, board identification, electrical

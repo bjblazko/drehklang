@@ -82,7 +82,9 @@ screens.
 - Play music stored on an SD card, in well-known formats.
 - Audio output via the onboard 3.5mm jack (PCM5100A DAC).
 - Control via the board's rotary encoder(s) + touch display.
-- Fully offline for v1.
+- Podcasts: subscribe in a file on the card, new episodes load by
+  themselves over WLAN (see [Podcasts](#podcasts)). Everything else
+  stays offline.
 - Haptic feedback: a tick on every tap, a double click when something
   can't be done, a soft bump on lock and unlock, and hits and crashes in
   the games. Settings > Haptic feedback.
@@ -318,6 +320,40 @@ Settings > USB drive, at about 0.8 MB/s writing and 0.9 MB/s reading
 (the ESP32-S3 has USB full speed only, whose practical ceiling is
 ~1.2 MB/s). That is roughly 2 minutes per album, or 9 hours for 26 GB.
 
+### Podcasts
+
+Podcasts need two files on the card, put there over the USB drive:
+
+```
+/wifi.txt              ssid=MyNetwork
+                       password=my secret
+/Podcasts/feeds.txt    one feed URL per line, # for comments
+```
+
+Instead of (or as well as) `feeds.txt`, any OPML export of another podcast
+app in `/Podcasts/` works. A feed is the podcast's RSS address, not its
+web page.
+
+Once the device has connected with `wifi.txt`, it stores the network in
+its own memory and deletes the file (Settings > WLAN shows it and can
+forget it). That memory is not encrypted: someone who takes the device
+apart and reads its flash can read the password.
+
+New episodes load 30 seconds after the device starts and is left alone,
+then every 6 hours, or at once with Podcasts > Update now. Loading needs
+the memory music uses, so music stops for it — if something is playing,
+the device asks first — and the device restarts when it is done, back
+where it was. A new podcast brings its newest episode; older ones can be
+picked from its list (tap one marked "not loaded"). An episode heard to
+the end is deleted after 5 days; a long press on an episode marks it
+played or new.
+
+What leaves the device while it loads: requests to the podcasts' own
+servers and to wherever their episode links lead (often an analytics
+redirect), with the device's address and `Drehklang/<version>` as its
+name; and a time request to `pool.ntp.org`. Nothing else, and nothing at
+any other time.
+
 ### Films
 
 **Video is a toy, and will stay one.** It came out of "can this board
@@ -362,7 +398,8 @@ Copy both files into `/Videos`. The list shows each film once.
 
 - Less delay on Bluetooth headphones in games (~300 ms today; ADR 0027's
   open points)
-- Wi-Fi: internet radio, and podcasts downloaded to the SD card
+- Internet radio: it needs WLAN while music plays, which does not fit
+  in memory (ADR 0035)
 - Maybe: a lower CPU clock while the screen is dark and an MP3 or AAC
   plays, if a current meter shows it saves enough. 160 MHz everywhere was
   too little (2.4.1: Vorbis and the spectrum stuttered)
@@ -485,6 +522,8 @@ Each collection is its own top-level folder, laid out
 /RadioPlays/…    Radio Plays
 /Videos/         films, converted first (see below)
 /Recordings/     the dictaphone's recordings (written by the device)
+/Podcasts/       feeds.txt and/or *.opml; episodes (written by the device)
+/wifi.txt        your WLAN, read once, then deleted (see Podcasts)
 /drehklang/        indexes and cached covers (written by the device)
 ```
 
