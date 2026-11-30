@@ -4,6 +4,7 @@
 #include <string>
 
 #include "FeedList.h"
+#include "UrlResolve.h"
 
 using namespace drehklang::podcast;
 
@@ -51,6 +52,19 @@ void test_state_file_name_is_stable() {
   TEST_ASSERT_TRUE(std::regex_match(a, std::regex("^/drehklang/podcasts/[0-9a-f]{8}\\.pod$")));
 }
 
+void test_redirect_locations_resolve() {
+  TEST_ASSERT_EQUAL_STRING("https://cdn.example/x.mp3",
+                           resolveUrl("http://a.example/p/f.mp3", "https://cdn.example/x.mp3").c_str());
+  TEST_ASSERT_EQUAL_STRING("http://a.example/other?q=1",
+                           resolveUrl("http://a.example/p/f.mp3?z", "/other?q=1").c_str());
+  TEST_ASSERT_EQUAL_STRING("http://a.example/p/g.mp3",
+                           resolveUrl("http://a.example/p/f.mp3", "g.mp3").c_str());
+  TEST_ASSERT_EQUAL_STRING("https://b.example/x",
+                           resolveUrl("https://a.example/f", "//b.example/x").c_str());
+  TEST_ASSERT_TRUE(isHttps("HTTPS://a.example/"));
+  TEST_ASSERT_FALSE(isHttps("http://a.example/"));
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_comments_and_blank_lines_are_ignored);
@@ -58,5 +72,6 @@ int main(int, char **) {
   RUN_TEST(test_http_and_https_are_one_feed);
   RUN_TEST(test_path_case_is_kept_in_the_identity);
   RUN_TEST(test_state_file_name_is_stable);
+  RUN_TEST(test_redirect_locations_resolve);
   return UNITY_END();
 }
