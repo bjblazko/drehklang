@@ -239,6 +239,8 @@ void ScreenManager::render() {
     renderToneGenerator();
   } else if (current.kind == ScreenKind::Dictaphone) {
     renderDictaphone();
+  } else if (current.kind == ScreenKind::PodcastSync) {
+    renderPodcastSync();
   } else if (current.kind == ScreenKind::Recording) {
     renderRecording();
   } else if (current.kind == ScreenKind::LicenceDetail) {
@@ -851,6 +853,8 @@ std::string ScreenManager::captionTextFor(
       return "Tones";
     case ScreenKind::Dictaphone:
       return "Dictaphone";
+    case ScreenKind::PodcastSync:
+      return "Podcasts";
     case ScreenKind::Recordings:
       return "Recordings";
     case ScreenKind::Recording:

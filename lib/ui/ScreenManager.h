@@ -59,6 +59,12 @@
 #include "VisualizationSettings.h"
 #include "VuNeedle.h"
 
+#include <functional>
+
+namespace drehklang::podcast_device {
+class PodcastSessionRunner;
+}
+
 namespace drehklang::ui {
 
 class CircuitPresenter;
@@ -255,6 +261,18 @@ class ScreenManager : public input::KnobSink {
   // Settings > Equalizer (ADR 0029). Optional: without it the row shows no
   // value and its screen nothing.
   void setEqualizer(signal::EqualizerSetting &equalizer) { equalizer_ = &equalizer; }
+  // Podcast sessions (ScreenManagerPodcasts.cpp).
+  void setPodcastRunner(podcast_device::PodcastSessionRunner &runner) { podcastRunner_ = &runner; }
+  // A modal question before a session that would stop the music; `done`
+  // gets the answer. Nothing happens while one is already open.
+  void askPodcastSync(std::function<void(bool)> done);
+  bool podcastQuestionOpen() const { return podcastAsk_ != nullptr; }
+  // Shows the running session's progress, with Stop.
+  void openPodcastSync();
+  void tickPodcastSync(uint32_t nowMs, bool visible);
+  // A game, film, recorder, tone, calibration, USB drive or session: a
+  // podcast session must not start over it.
+  bool exclusiveScreenOpen() const;
 
   // Messages for connect/disconnect, the headphone button, the search's
   // lifetime, and redraws when what the Bluetooth screens show changed.
@@ -391,6 +409,11 @@ class ScreenManager : public input::KnobSink {
   static void onVizReleased(lv_event_t *e);
   static void onVizAwakeClicked(lv_event_t *e);
   static void onVisualsClicked(lv_event_t *e);
+  // ScreenManagerPodcasts.cpp.
+  void renderPodcastSync();
+  void applyPodcastProgress(uint32_t nowMs);
+  static void onPodcastAskAnswered(lv_event_t *e);
+  static void onPodcastStopClicked(lv_event_t *e);
   // ScreenManagerDictaphone.cpp.
   void renderDictaphone();
   void renderRecording();
@@ -933,6 +956,17 @@ class ScreenManager : public input::KnobSink {
   lv_obj_t *dictaphonePrimary_ = nullptr;
   lv_obj_t *dictaphoneSecondary_ = nullptr;
   lv_obj_t *deleteDialog_ = nullptr;
+  // ScreenManagerPodcasts.cpp.
+  podcast_device::PodcastSessionRunner *podcastRunner_ = nullptr;
+  lv_obj_t *podcastAsk_ = nullptr;
+  std::function<void(bool)> podcastAskDone_;
+  lv_obj_t *podcastStatus_ = nullptr;
+  lv_obj_t *podcastDetail_ = nullptr;
+  lv_obj_t *podcastPercent_ = nullptr;
+  uint32_t podcastShownMs_ = 0;
+  uint64_t podcastLastBytes_ = 0;
+  uint32_t podcastLastBytesMs_ = 0;
+  uint32_t podcastKbPerSecond_ = 0;
   lv_coord_t dictaphoneSwipeStartX_ = 0;
   uint32_t lastDictaphoneFrameMs_ = 0;
   uint32_t shownDictaphoneSecond_ = UINT32_MAX;

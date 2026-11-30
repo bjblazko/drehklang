@@ -36,3 +36,4 @@ __pycache__/
 .venv-pio/
 scripts/vu-art/node_modules/
 include/wlan_spike_secrets.h
+src/PodcastDebug.cpp

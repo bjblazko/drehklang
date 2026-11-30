@@ -7,6 +7,7 @@
 #include <esp_system.h>
 
 #include <cstring>
+#include <optional>
 
 #include "AudioHooks.h"
 #include "AudioTap.h"
@@ -47,6 +48,8 @@
 #include "BookmarkKeeper.h"
 #include "Bookmarks.h"
 #include "PlaybackResumeSource.h"
+#include "PodcastSessionRunner.h"
+#include "SessionPolicy.h"
 #include "NavigationResumeSource.h"
 #include "NvsKeyValueStore.h"
 #include "NvsNamespaceMigration.h"
@@ -299,6 +302,11 @@ drehklang::ui::ScreenManager g_screenManager(
 drehklang::ui::LockOverlay g_lockOverlay(g_lockController);
 drehklang::drivers::BatteryAdcDriver g_batteryAdc;
 drehklang::power::BatteryMonitor g_batteryMonitor;
+// Podcast sessions (podcasts design): WLAN, downloads, then a restart.
+drehklang::podcast_device::PodcastSessionRunner g_podcastRunner(g_nvsStore, g_nvsStore);
+std::optional<drehklang::podcast::SessionRecord> g_podcastRecord;
+uint32_t g_podcastFinishedMs = 0;
+uint32_t g_lastInputMs = 0;
 drehklang::ui::BatteryIndicator g_batteryIndicator(g_batteryMonitor);
 drehklang::input::InputRouter g_inputRouter(g_tabs, g_playback, g_shuttle,
                                           g_brightness, g_sleepTimer,
@@ -496,6 +504,10 @@ void setup() {
     }
   }
 
+  // After the card, before anything is shown: a session's restart leaves
+  // its result here (podcasts design).
+  g_podcastRecord = g_podcastRunner.begin(millis());
+
   // Before the screens: a Tracks list asks whether it has a bookmark the
   // moment it renders. Unlike the session record below, bookmarks survive
   // a crash -- a position in an audiobook can't be what caused one.
@@ -540,7 +552,16 @@ void setup() {
     g_messageArea.begin(drehklang::ui::theme::ink(), drehklang::ui::theme::surface(),
                         drehklang::drivers::kLcdHorRes);
     if (bootScreen) lv_obj_del(bootScreen);
+    g_screenManager.setPodcastRunner(g_podcastRunner);
+    if (g_podcastRecord) {
+      constexpr drehklang::ui_widgets::MessageAnchor kCenter{
+          drehklang::drivers::kLcdHorRes / 2, drehklang::drivers::kLcdVerRes / 2};
+      g_messageArea.show(drehklang::podcast::sessionMessage(*g_podcastRecord).c_str(), kCenter,
+                         millis());
+    }
   }
+  // A session that began on a dark screen restarts into a dark one.
+  if (g_podcastRecord && g_podcastRecord->displayWasDark) g_idleTimer.sleepNow();
 }
 
 // A tap injected over Serial ("TAP x y", screen coordinates): held for
@@ -567,6 +588,9 @@ int g_injectedDetents = 0;
 // driven without a hand on the device. "INFO" prints the reset reason:
 // after a crash the TinyUSB serial port comes back too late to show the
 // panic itself.
+#ifdef DREHKLANG_PODCAST_DEBUG
+bool podcastDebugCommand(const char *line);
+#endif
 void pollSerialCommands() {
   static char buf[24];
   static size_t len = 0;
@@ -581,6 +605,10 @@ void pollSerialCommands() {
         int toY = 0;
         // Screenshots and INFO write a lot; not while the USB drive is
         // busy (UsbMscStorage::exporting()), where that would hang.
+#ifdef DREHKLANG_PODCAST_DEBUG
+        if (podcastDebugCommand(buf)) {
+        } else
+#endif
         if (strcmp(buf, "SCREENSHOT") == 0) {
           if (!drehklang::drivers::UsbMscStorage::exporting()) {
             g_lvglGlue.writeScreenshotToSerial();
@@ -651,6 +679,20 @@ void pollSerialCommands() {
                    !drehklang::drivers::UsbMscStorage::exporting()) {
           // Each task's share of its core over 2 s.
           printTaskLoad(2000);
+        } else if (strcmp(buf, "PODNOW") == 0) {
+          // A podcast session now, as "Update now" would start one.
+          g_podcastRunner.requestNow();
+        } else if (strcmp(buf, "POD") == 0 &&
+                   !drehklang::drivers::UsbMscStorage::exporting()) {
+          // The podcast session at a glance (podcasts design).
+          const auto p = g_podcastRunner.progress();
+          Serial.printf("[pod] running %d finished %d phase %d '%s' '%s' %llu/%llu new %u failed %u "
+                        "full %d internal %u\n",
+                        g_podcastRunner.running(), g_podcastRunner.finished(),
+                        static_cast<int>(p.phase), p.podcast.c_str(), p.episode.c_str(),
+                        static_cast<unsigned long long>(p.bytes),
+                        static_cast<unsigned long long>(p.total), p.newEpisodes, p.failedFeeds,
+                        p.cardFull, heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
         } else if (strcmp(buf, "WHERE") == 0) {
           // The screen on top, as navigation::ScreenKind's value -- what a
           // scripted tour checks after each step.
@@ -715,6 +757,80 @@ void applyRotation() {
   g_display.setRotation(g_appliedRotation);
   lv_obj_invalidate(lv_scr_act());
   lv_obj_invalidate(lv_layer_top());
+}
+
+// Starts a podcast session: the music pauses (its place saved now -- the
+// session ends in a restart), the player gives its internal RAM back for
+// the WLAN, and the progress view comes up.
+void beginPodcastSession(uint32_t now, bool displayWasDark) {
+  if (g_playback.state() == drehklang::playback::PlaybackState::Playing) {
+    g_playback.togglePlayPause(now);
+  }
+  g_resumeScheduler.saveNow(now);
+  g_bookmarkKeeper.saveNow(now);
+  g_audioDriver.releaseDac();
+  // Started by hand or answered: the progress is wanted on screen.
+  if (!displayWasDark) g_idleTimer.noteActivity(now);
+  g_screenManager.openPodcastSync();
+  g_podcastRunner.start(displayWasDark);
+}
+
+// Once a second: whether a podcast session is due (podcast::decide); while
+// one runs, its progress; once it finished, the restart that gives the
+// WLAN's memory back.
+void tickPodcasts(uint32_t now, bool displayOn) {
+  using drehklang::podcast::SessionDecision;
+  if (g_podcastRunner.finished()) {
+    if (g_podcastFinishedMs == 0) {
+      g_podcastFinishedMs = now;
+      g_podcastRunner.persistResults();
+    }
+    // Long enough to read how it ended.
+    if (now - g_podcastFinishedMs > 1500) esp_restart();
+    g_screenManager.tickPodcastSync(now, displayOn);
+    return;
+  }
+  if (g_podcastRunner.running()) {
+    g_screenManager.tickPodcastSync(now, displayOn);
+    return;
+  }
+  static bool wasExporting = false;
+  const bool exporting = drehklang::drivers::UsbMscStorage::exporting();
+  if (wasExporting && !exporting) g_podcastRunner.reloadFeeds();  // The card may hold new feeds.
+  wasExporting = exporting;
+
+  static uint32_t lastCheckMs = 0;
+  if (now - lastCheckMs < 1000 || g_screenManager.podcastQuestionOpen()) return;
+  lastCheckMs = now;
+  drehklang::podcast::SessionInputs in;
+  in.msSinceBoot = now;
+  in.msSinceLastInput = now - g_lastInputMs;
+  in.usbExported = exporting;
+  in.exclusiveScreenOpen = g_screenManager.exclusiveScreenOpen() || g_toneSession.running();
+  in.playing = g_playback.state() == drehklang::playback::PlaybackState::Playing;
+  in.charging = g_batteryMonitor.isCharging();
+  in.batteryPercent = static_cast<uint8_t>(g_batteryMonitor.percent());
+  in.manualRequest = g_podcastRunner.takeManualRequest();
+  g_podcastRunner.fillInputs(in, now);
+  switch (drehklang::podcast::decide(in)) {
+    case SessionDecision::Start:
+      beginPodcastSession(now, !displayOn && !in.manualRequest);
+      break;
+    case SessionDecision::Ask:
+      // Never behind the lock screen: that is a pocket.
+      if (g_lockController.isLocked()) break;
+      g_idleTimer.noteActivity(now);
+      g_screenManager.askPodcastSync([](bool yes) {
+        if (yes) {
+          beginPodcastSession(millis(), false);
+        } else {
+          g_podcastRunner.skipUntilNextSlot(millis());
+        }
+      });
+      break;
+    case SessionDecision::No:
+      break;
+  }
 }
 
 void loop() {
@@ -813,6 +929,7 @@ void loop() {
   // nudge (IdleTimer::kEncoderWakeDetents); unlocked (a table), the very
   // first detent wakes the screen and is acted on normally below.
   bool displayWasOn = g_idleTimer.isDisplayOn();
+  if (touchSample.pressed || encoderDelta != 0) g_lastInputMs = now;
   if (touchSample.pressed) g_idleTimer.noteActivity(now);
   if (encoderDelta != 0) {
     g_idleTimer.noteEncoderDelta(encoderDelta, now,
@@ -886,7 +1003,10 @@ void loop() {
     // the user is mid-scrub -- skip recognizing/acting on gestures while
     // held, but keep feeding LVGL its touch above so the pill itself
     // still tracks the finger.
-    if (!g_lockController.isLocked() && !g_shuttle.isHeld()) {
+    // A running podcast session keeps its screen: only its Stop button
+    // (an LVGL click, fed above) does anything.
+    if (!g_lockController.isLocked() && !g_shuttle.isHeld() && !g_podcastRunner.running() &&
+        !g_podcastRunner.finished()) {
       auto gesture = g_gestureRecognizer.feed(touchSample);
       // A swipe that began on an on-screen control was a tap aimed at
       // that control, however far the finger slid: acting on it too
@@ -906,6 +1026,7 @@ void loop() {
     }
   }
 
+  if (g_podcastRunner.running() || g_podcastRunner.finished()) encoderDelta = 0;
   if (encoderDelta != 0) {
     if (g_lockController.isLocked()) {
       // While locked, the encoder only ever feeds the hold-and-turn
@@ -1010,6 +1131,7 @@ void loop() {
     }
   }
 #endif
+  tickPodcasts(now, displayOn);
   g_toneSession.tick(now);
   // Locking silences a tone: the lock screen shows no Stop button, and a
   // pocket is no place for a 1 kHz sine.

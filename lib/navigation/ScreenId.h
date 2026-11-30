@@ -89,6 +89,10 @@ enum class ScreenKind {
   // Settings > Bluetooth > Forget headphones, when more than one pair is
   // remembered (ADR 0027). Appended like everything above.
   BluetoothForget,
+  // A podcast session's progress (podcasts design). Appended like every
+  // kind above; past NowPlaying, so never restored -- a session ends in a
+  // restart, and that boot must land where the user was, not here.
+  PodcastSync,
 };
 
 // Parameters a screen needs to render itself. Only the fields relevant

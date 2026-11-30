@@ -2,6 +2,7 @@
 
 #include "DownloadResume.h"
 #include "SessionPolicy.h"
+#include "SessionRecord.h"
 
 using namespace drehklang::podcast;
 
@@ -126,6 +127,48 @@ void test_manual_request_skips_the_timers() {
   TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::No), static_cast<int>(decide(in)));
 }
 
+void test_session_record_round_trip() {
+  SessionRecord in;
+  in.outcome = SessionOutcome::NoNetwork;
+  in.displayWasDark = true;
+  in.newEpisodes = 3;
+  in.failedFeeds = 1;
+  in.cardFull = true;
+  auto out = decodeSessionRecord(encode(in));
+  TEST_ASSERT_TRUE(out.has_value());
+  TEST_ASSERT_EQUAL(static_cast<int>(SessionOutcome::NoNetwork), static_cast<int>(out->outcome));
+  TEST_ASSERT_TRUE(out->displayWasDark);
+  TEST_ASSERT_EQUAL(3, out->newEpisodes);
+  TEST_ASSERT_EQUAL(1, out->failedFeeds);
+  TEST_ASSERT_TRUE(out->cardFull);
+}
+
+void test_session_record_rejects_truncation_and_unknown_outcome() {
+  auto bytes = encode(SessionRecord{});
+  bytes.pop_back();
+  TEST_ASSERT_FALSE(decodeSessionRecord(bytes).has_value());
+  auto bad = encode(SessionRecord{});
+  bad[1] = 99;
+  TEST_ASSERT_FALSE(decodeSessionRecord(bad).has_value());
+}
+
+void test_session_record_message() {
+  SessionRecord r;
+  r.outcome = SessionOutcome::Done;
+  r.newEpisodes = 3;
+  TEST_ASSERT_EQUAL_STRING("3 new episodes", sessionMessage(r).c_str());
+  r.newEpisodes = 1;
+  TEST_ASSERT_EQUAL_STRING("1 new episode", sessionMessage(r).c_str());
+  r.newEpisodes = 0;
+  TEST_ASSERT_EQUAL_STRING("No new episodes", sessionMessage(r).c_str());
+  r.cardFull = true;
+  TEST_ASSERT_EQUAL_STRING("SD card full", sessionMessage(r).c_str());
+  r.outcome = SessionOutcome::NoNetwork;
+  TEST_ASSERT_EQUAL_STRING("WLAN not reachable", sessionMessage(r).c_str());
+  r.outcome = SessionOutcome::Cancelled;
+  TEST_ASSERT_EQUAL_STRING("Podcast update stopped", sessionMessage(r).c_str());
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_206_appends);
@@ -141,5 +184,8 @@ int main(int, char **) {
   RUN_TEST(test_blockers);
   RUN_TEST(test_low_battery_waits_for_the_charger);
   RUN_TEST(test_manual_request_skips_the_timers);
+  RUN_TEST(test_session_record_round_trip);
+  RUN_TEST(test_session_record_rejects_truncation_and_unknown_outcome);
+  RUN_TEST(test_session_record_message);
   return UNITY_END();
 }

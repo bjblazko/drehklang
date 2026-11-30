@@ -13,6 +13,17 @@ void tearDown() {}
 
 // --- IdleTimer ---
 
+// A podcast session's restart keeps a dark display dark (podcasts design).
+void test_idle_timer_can_start_dark_and_wakes_on_activity() {
+  IdleTimer timer;
+  timer.sleepNow();
+  TEST_ASSERT_FALSE(timer.isDisplayOn());
+  TEST_ASSERT_FALSE(timer.tick(1000));
+  timer.noteActivity(2000);
+  TEST_ASSERT_TRUE(timer.tick(2001));
+}
+
+
 void test_idle_timer_starts_with_display_on() {
   IdleTimer timer;
   TEST_ASSERT_TRUE(timer.isDisplayOn());
@@ -278,5 +289,6 @@ int main(int argc, char **argv) {
   RUN_TEST(test_battery_monitor_level_buckets_follow_percent_thresholds);
   RUN_TEST(test_battery_monitor_full_cell_voltage_reads_100_percent);
   RUN_TEST(test_battery_monitor_above_4500mv_is_charging);
+  RUN_TEST(test_idle_timer_can_start_dark_and_wakes_on_activity);
   return UNITY_END();
 }

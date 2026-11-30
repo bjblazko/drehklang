@@ -18,9 +18,10 @@ struct WifiCredentials {
   std::string password;
 };
 
-// NVS namespace and key the credentials are stored under.
-inline constexpr const char *kWifiNamespace = "podcast";
-inline constexpr const char *kWifiKey = "wifi";
+// The NVS key the credentials are stored under, and the card file they
+// arrive in.
+inline constexpr const char *kWifiKey = "podwifi";
+inline constexpr const char *kWifiFile = "/wifi.txt";
 
 // Keys are case-insensitive; a value is everything after the first '='
 // (spaces kept: they can be part of a password). No ssid: nothing.

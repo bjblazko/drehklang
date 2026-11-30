@@ -67,6 +67,10 @@ class IdleTimer {
 
   bool isDisplayOn() const { return displayOn_; }
 
+  // Dark at once, as after the idle timeout: a podcast session's restart
+  // must not light a screen that was dark when it began.
+  void sleepNow() { displayOn_ = false; }
+
  private:
   bool displayOn_ = true;
   uint32_t lastActivityMs_ = 0;
