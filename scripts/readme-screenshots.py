@@ -92,10 +92,13 @@ class Device:
             raise RuntimeError(f"expected {kind} ({KIND[kind]}), on screen {found}")
 
     def open_from_home(self, entry, kind):
+        # Tried at its usual place first, then found by WHERE: the places
+        # move as entries are added or hidden.
         self.send("HOME", SETTLE_S)
         self.knob(CAROUSEL[entry])
         self.tap(180, 160)
-        self.expect(kind)
+        if self.where() != KIND[kind]:
+            self.open_by_kind(kind)
 
     def open_by_kind(self, kind, tries=14):
         """Turns Home's carousel until the entry that opens `kind` -- for

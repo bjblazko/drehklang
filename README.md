@@ -43,8 +43,9 @@ tap to choose. No app, no account, no cloud: nothing leaves the device.
 These are taken from the device itself by
 [`scripts/readme-screenshots.py`](scripts/readme-screenshots.py), which
 walks the interface over the serial port like an end-to-end test and cuts
-each frame to the round display. Album covers are left out on purpose:
-Now Playing shows its other pages in their place.
+each frame to the round display. Album and podcast covers are left out on
+purpose: Now Playing shows its other pages in their place. Of the
+podcasts, only a public broadcaster's show appears.
 
 | Home | Library | An album |
 |:---:|:---:|:---:|
@@ -61,6 +62,12 @@ Now Playing shows its other pages in their place.
 | <img src="docs/screenshots/bluetooth.png" alt="Settings, Bluetooth: the switch, the paired headphones, find and forget" width="240"> | <img src="docs/screenshots/about.png" alt="About: version, author, source, licence" width="240"> | <img src="docs/screenshots/table-tennis.png" alt="Table Tennis: paddles, the net and the score, white on black" width="240"> |
 | **Gravity** | **Equalizer** | **Circuit** |
 | <img src="docs/screenshots/gravity.png" alt="Gravity: a lander above a landscape with three landing pads" width="240"> | <img src="docs/screenshots/equalizer.png" alt="The equalizer: seven sliders from 31 Hz to 16 kHz on a 0 dB line, the selected one in orange, and Flat" width="240"> | <img src="docs/screenshots/circuit.png" alt="Circuit: a red sports car from behind on a coast road, palms and chevron signs, time and lap in the sky" width="240"> |
+| **A podcast** | **A podcast playing** | **Updating podcasts** |
+| <img src="docs/screenshots/podcast-episodes.png" alt="A podcast's episodes, each with its date and its state: minutes, minutes left, or not loaded" width="240"> | <img src="docs/screenshots/podcast-now-playing.png" alt="Now Playing with a podcast episode, the spectrum where the show's cover would be" width="240"> | <img src="docs/screenshots/podcast-round.png" alt="A podcast update: the feed being read, its size so far and the speed, a yellow bar for the whole round, Feed 1 of 12 in all, and Stop" width="240"> |
+| **Self care** | **Meditations** | **Sounds** |
+| <img src="docs/screenshots/self-care.png" alt="Self care: Meditations, Sounds, Voice and Language" width="240"> | <img src="docs/screenshots/self-care-meditations.png" alt="The meditations, each with its group and minutes under its title" width="240"> | <img src="docs/screenshots/self-care-sounds.png" alt="Sounds: Start, then noise and soundscape with their levels, the sleep timer and a meditation first" width="240"> |
+| **Self care playing** | | |
+| <img src="docs/screenshots/self-care-player.png" alt="Self care's player: the sounds, the two levels to tap and turn, Stop, and the orange volume ring with its number while the knob turns" width="240"> | | |
 
 ## Contents
 
