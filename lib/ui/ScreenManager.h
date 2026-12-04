@@ -58,6 +58,7 @@
 #include "StereoLevels.h"
 #include "VisualizationSettings.h"
 #include "VuNeedle.h"
+#include "ListPlaceMemory.h"
 #include "PodcastContinue.h"
 #include "PodcastLibrary.h"
 
@@ -1026,6 +1027,13 @@ class ScreenManager : public input::KnobSink {
   bool volumeHudVisible_ = false;
   uint32_t volumeHudHideAtMs_ = 0;
   int highlightedIndex_ = 0;
+  // Where lists were left, for Back (render(), renderList()).
+  navigation::ListPlaceMemory listPlaces_;
+  navigation::ListPlaceMemory::Key enteringKey_{};
+  navigation::ListPlaceMemory::Key shownListKey_{};
+  navigation::ListPlace restorePlace_;
+  bool placeToRestore_ = false;
+  bool listShown_ = false;
   // Last rendered screen: a screen message is dismissed when this changes.
   navigation::ScreenKind renderedKind_ = navigation::ScreenKind::Home;
 

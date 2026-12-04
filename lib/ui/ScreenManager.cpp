@@ -97,6 +97,19 @@ void ScreenManager::begin() {
 }
 
 void ScreenManager::render() {
+  // The list going away remembers its row and scroll, so Back (or this
+  // very list drawn again) comes back to them (ListPlaceMemory).
+  if (list_ && listShown_) {
+    listPlaces_.leave(shownListKey_, navigation::ListPlace{highlightedIndex_,
+                                                           static_cast<int>(lv_obj_get_scroll_y(list_))});
+  }
+  listShown_ = false;
+  {
+    const auto &stack = tabs_.activeStack();
+    enteringKey_ = navigation::ListPlaceMemory::Key{reinterpret_cast<uintptr_t>(&stack), stack.depth() - 1,
+                                                    stack.current().kind};
+    placeToRestore_ = listPlaces_.enter(enteringKey_, restorePlace_);
+  }
   itemContexts_.clear();
   highlightedIndex_ = 0;
 
@@ -692,6 +705,15 @@ void ScreenManager::renderList(
                                             leadingRows)
           : std::vector<navigation::LetterBucket>{});
 
+  shownListKey_ = enteringKey_;
+  listShown_ = true;
+  if (placeToRestore_) {
+    placeToRestore_ = false;
+    const int count = static_cast<int>(lv_obj_get_child_cnt(list_));
+    if (count > 0) highlightedIndex_ = std::clamp(restorePlace_.row, 0, count - 1);
+    lv_obj_update_layout(list_);
+    lv_obj_scroll_to_y(list_, static_cast<lv_coord_t>(restorePlace_.scrollY), LV_ANIM_OFF);
+  }
   applyHighlight();
 }
 
@@ -1126,6 +1148,13 @@ ScreenManager::TrackInfo ScreenManager::trackInfoFor(
       }
     }
     break;
+  }
+  // A podcast episode is in no index: its title and podcast come from the
+  // feed, not "2026-11-27 Folge..." (the file name).
+  podcast::EpisodeLocation at;
+  if (info.title.empty() && podcastLibrary_ && podcastLibrary_->find(path, at)) {
+    info.title = podcastLibrary_->episode(at).title;
+    info.artist = podcastLibrary_->states()[at.podcast].title;
   }
   if (info.title.empty()) info.title = friendlyName(path);
   return info;
