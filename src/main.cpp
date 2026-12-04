@@ -671,6 +671,20 @@ void pollSerialCommands() {
           }
           Serial.printf("[enc] %u edges\n", static_cast<unsigned>(n));
 #endif
+        } else if (sscanf(buf, "SCAPE %d %d", &x, &y) == 2) {
+          // SPIKE: SCAPE <noise%> <pad%>; SCAPE 0 0 stops.
+          if (x == 0 && y == 0) {
+            g_toneOutput.stopScape();
+          } else {
+            if (g_playback.state() == drehklang::playback::PlaybackState::Playing) {
+              g_playback.togglePlayPause(millis());
+            }
+            g_toneOutput.startScape(x / 100.0f, y / 100.0f);
+          }
+        } else if (strcmp(buf, "SCAPESTAT") == 0) {
+          Serial.printf("[scape] chunk %u frames at %u Hz = %u us; render avg %u us, worst %u us\n",
+                        128u, 32000u, 128u * 1000000u / 32000u, g_toneOutput.scapeAvgUs(),
+                        g_toneOutput.scapeWorstUs());
         } else if (sscanf(buf, "KNOB %d", &x) == 1) {
           g_injectedDetents += x;
         } else if (sscanf(buf, "BLIP %d", &x) == 1) {

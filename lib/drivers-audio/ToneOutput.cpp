@@ -127,6 +127,10 @@ void ToneOutput::taskTrampoline(void *self) {
 
 void ToneOutput::taskLoop() {
   for (;;) {
+    if (scapeRunning_) {
+      if (!writeScapeChunk()) vTaskDelay(pdMS_TO_TICKS(kPollMs));
+      continue;
+    }
     // The generator keeps writing through its fade-out after stop(), so
     // the last thing the DAC hears is silence rather than a cut.
     const bool generating = control_.running() || !oscillator_.idle();
@@ -174,6 +178,28 @@ bool ToneOutput::writeChunk(uint32_t rate) {
     return false;
   }
   // Bluetooth gets what the jack gets (ADR 0027).
+  if (auto *tap = bluetoothTap()) tap->pushStereo16(chunk_, kChunkFrames * 2, rate);
+  return true;
+}
+
+// SPIKE: one chunk of the soundscape, timed.
+bool ToneOutput::writeScapeChunk() {
+  auto &stage = audioOutputStage();
+  const uint32_t t0 = micros();
+  scape_->render(chunk_, kChunkFrames);
+  const uint32_t took = micros() - t0;
+  scapeTotalUs_ = scapeTotalUs_ + took;
+  scapeChunks_ = scapeChunks_ + 1;
+  if (took > scapeWorstUs_) scapeWorstUs_ = took;
+  for (size_t i = 0; i < kChunkFrames * 2; ++i) {
+    chunk_[i] = playback::AudioGain::applyVolume(chunk_[i], stage.volumeStep(), stage.outputGain());
+  }
+  for (size_t i = 0; i < kChunkFrames; ++i) stage.noteMonoSample(chunk_[i * 2]);
+  const uint32_t rate = signal::SpikeSoundscape::kRate;
+  Lock lock(mutex_);
+  if (channel_ == nullptr || channelRate_ != rate) return false;
+  size_t written = 0;
+  if (i2s_channel_write(channel_, chunk_, sizeof(chunk_), &written, kWriteTimeout) != ESP_OK) return false;
   if (auto *tap = bluetoothTap()) tap->pushStereo16(chunk_, kChunkFrames * 2, rate);
   return true;
 }

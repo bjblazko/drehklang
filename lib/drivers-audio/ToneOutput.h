@@ -13,6 +13,7 @@
 #include "GeneratorControl.h"
 #include "Oscillator.h"
 #include "SampleSource.h"
+#include "SpikeSoundscape.h"
 #include "ToneGenerator.h"
 
 namespace drehklang::drivers {
@@ -61,6 +62,18 @@ class ToneOutput : public games::BlipPlayer,
   // tone generator's scope. Main loop only.
   size_t readRecent(int16_t *dst, size_t maxSamples) override;
 
+  // SPIKE: kanso's pink noise + chord on the device.
+  void startScape(float noise, float pad) {
+    if (!scape_) scape_ = new signal::SpikeSoundscape();
+    scape_->noiseLevel = noise;
+    scape_->padLevel = pad;
+    claimDac(signal::SpikeSoundscape::kRate);
+    scapeRunning_ = true;
+  }
+  void stopScape() { scapeRunning_ = false; }
+  uint32_t scapeWorstUs() const { return scapeWorstUs_; }
+  uint32_t scapeAvgUs() const { return scapeChunks_ ? scapeTotalUs_ / scapeChunks_ : 0; }
+
   // playback::DacOwner -- the player wants the DAC back.
   void releaseDac() override;
 
@@ -95,6 +108,10 @@ class ToneOutput : public games::BlipPlayer,
   // touched only by the task.
   signal::GeneratorControl control_;
   signal::Oscillator oscillator_;
+  bool writeScapeChunk();
+  signal::SpikeSoundscape *scape_ = nullptr;
+  volatile bool scapeRunning_ = false;
+  volatile uint32_t scapeWorstUs_ = 0, scapeTotalUs_ = 0, scapeChunks_ = 0;
   int16_t mono_[kChunkFrames] = {};
   int16_t chunk_[kChunkFrames * 2] = {};
 #ifdef DREHKLANG_GENERATOR_DEBUG
