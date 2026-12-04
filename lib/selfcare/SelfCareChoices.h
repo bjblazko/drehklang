@@ -1,7 +1,7 @@
 #pragma once
 
 // What Self care's screens show and how the knob steps its choices: levels
-// in kanso's 5 % steps, kanso's timer steps, and the words for each choice.
+// in kanso's 5 % steps, and the words for each choice.
 
 #include <algorithm>
 #include <cmath>
@@ -20,19 +20,6 @@ inline float stepLevel(float level, int detents) {
 }
 
 inline std::string levelLabel(float level) { return std::to_string(std::lround(level * 100)) + " %"; }
-
-// sounds.js: endless, or 15-90 minutes.
-inline constexpr int kTimerSteps[] = {0, 15, 30, 45, 60, 90};
-
-inline int stepTimer(int minutes, int detents) {
-  int at = 0;
-  for (int i = 0; i < 6; ++i) {
-    if (std::abs(kTimerSteps[i] - minutes) < std::abs(kTimerSteps[at] - minutes)) at = i;
-  }
-  return kTimerSteps[std::clamp(at + detents, 0, 5)];
-}
-
-inline std::string timerLabel(int minutes) { return minutes == 0 ? "Endless" : std::to_string(minutes) + " min"; }
 
 inline const char *noiseLabel(NoiseKind kind) {
   static const char *kNames[] = {"White", "Pink", "Brown", "Waves"};

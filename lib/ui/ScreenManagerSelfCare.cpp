@@ -34,7 +34,9 @@ constexpr ui_widgets::MessageAnchor kScAnchor{drivers::kLcdHorRes / 2, drivers::
 // The root's rows.
 enum RootRow { kRootPlaying = -1, kRootMeditations = 0, kRootSounds = 1, kRootVoice = 2, kRootLanguage = 3 };
 // The Sounds rows; Start first, as the one thing to do here.
-enum SoundsRow { kStart = 0, kNoise, kNoiseLevel, kScape, kScapeLevel, kTimer, kFirst };
+// No timer of its own: the main menu's sleep timer fades it and puts the
+// device to sleep (user, 2026-12-04); the row opens that one.
+enum SoundsRow { kStart = 0, kNoise, kNoiseLevel, kScape, kScapeLevel, kSleep, kFirst };
 
 // The player's layout (y = top edge in the 360 px frame).
 constexpr lv_coord_t kScStatusY = 88;
@@ -118,7 +120,7 @@ void ScreenManager::selfCareListItems(const Screen &screen, std::vector<std::pai
       items.emplace_back("Noise level", kNoiseLevel);
       items.emplace_back("Soundscape", kScape);
       items.emplace_back("Soundscape level", kScapeLevel);
-      items.emplace_back("Timer", kTimer);
+      items.emplace_back("Sleep timer", kSleep);
       items.emplace_back("First", kFirst);
       break;
     default:
@@ -154,7 +156,8 @@ std::string ScreenManager::selfCareRowValue(const Screen &screen, int itemId) co
     case kNoiseLevel: return editing(selfcare::levelLabel(c.noiseLevel), on);
     case kScape: return editing(selfcare::soundscapeLabel(c.scape), on);
     case kScapeLevel: return editing(selfcare::levelLabel(c.scapeLevel), on);
-    case kTimer: return editing(selfcare::timerLabel(c.timerMinutes), on);
+    case kSleep:
+      return sleepTimer_.isActive() ? std::to_string(sleepTimer_.remainingMinutesCeil(millis())) + " min" : "Off";
     case kFirst: {
       const int m = s.firstMeditation();
       const int lang = s.language();
@@ -219,6 +222,12 @@ void ScreenManager::onSelfCareRow(const Screen &screen, int itemId) {
     }
     return;
   }
+  if (itemId == kSleep) {
+    selfCareEditRow_ = -1;
+    tabs_.activeStack().push(Screen{ScreenKind::SleepTimer, {}});
+    render();
+    return;
+  }
   selfCareEditRow_ = selfCareEditRow_ == itemId ? -1 : itemId;
   selfCareEditMs_ = millis();
   render();
@@ -248,7 +257,6 @@ bool ScreenManager::selfCareListKnob(int16_t delta) {
       c.scape = static_cast<selfcare::SoundscapeKind>(std::clamp(static_cast<int>(c.scape) + delta, 0, 4));
       break;
     case kScapeLevel: c.scapeLevel = selfcare::stepLevel(c.scapeLevel, delta); break;
-    case kTimer: c.timerMinutes = selfcare::stepTimer(c.timerMinutes, delta); break;
     case kFirst: {
       const int count = static_cast<int>(selfCareCatalogue_.meditations.size());
       s.setFirstMeditation(std::clamp(s.firstMeditation() + delta, -1, count - 1));
@@ -292,7 +300,10 @@ void ScreenManager::startSelfCareMeditation(int index, bool withSounds) {
   }
   auto player = std::make_unique<selfcare::MeditationPlayer>(m, selfCareClips_->seconds(), *selfCareClips_);
   std::optional<selfcare::SoundsChoice> after;
-  if (withSounds) after = s.sounds();
+  if (withSounds) {
+    after = s.sounds();
+    after->timerMinutes = 0;  // endless: the sleep timer ends it
+  }
   selfCareOutput_->startSelfCareMeditation(std::move(player), after);
   selfCareMeditation_ = index;
   selfCareShownPhase_ = Session::Phase::Meditation;
@@ -302,7 +313,9 @@ void ScreenManager::startSelfCareMeditation(int index, bool withSounds) {
 
 void ScreenManager::startSelfCareSounds() {
   if (!selfCareCanStart()) return;
-  selfCareOutput_->startSelfCareSounds(selfCareSettings_->sounds());
+  selfcare::SoundsChoice choice = selfCareSettings_->sounds();
+  choice.timerMinutes = 0;  // endless: the sleep timer ends it
+  selfCareOutput_->startSelfCareSounds(choice);
   selfCareMeditation_ = -1;
   selfCareShownPhase_ = Session::Phase::Sounds;
   tabs_.activeStack().push(Screen{ScreenKind::SelfCarePlayer, {}});
@@ -348,12 +361,15 @@ void ScreenManager::updateSelfCarePlayer() {
   if (!selfCareOutput_ || !selfCareTime_) return;
   const Session::Phase phase = selfCareOutput_->selfCarePhase();
   const float left = selfCareOutput_->selfCareRemainingSeconds();
-  lv_label_set_text(selfCareTime_, selfcare::remainingLabel(left).c_str());
+  // The sounds are endless; what ends them is the sleep timer, if set.
+  const bool sleeping = phase != Session::Phase::Meditation && sleepTimer_.isActive();
+  const float shown = sleeping ? sleepTimer_.remainingMs(millis()) / 1000.0f : left;
+  lv_label_set_text(selfCareTime_, selfcare::remainingLabel(shown).c_str());
   const char *status = selfCareOutput_->selfCarePaused()    ? "Paused"
                        : phase == Session::Phase::Meditation ? "Meditation"
                        : phase == Session::Phase::Ending   ? "Stopping"
-                       : left < 0                          ? "Sounds"
-                                                           : "Sounds, then quiet";
+                       : sleeping                          ? "Sounds, until the sleep timer"
+                                                           : "Sounds";
   lv_label_set_text(selfCareStatus_, status);
   if (selfCareBar_ && selfCareMeditation_ >= 0 &&
       selfCareMeditation_ < static_cast<int>(selfCareCatalogue_.meditations.size())) {

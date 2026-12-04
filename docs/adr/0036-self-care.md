@@ -19,8 +19,11 @@ over Bluetooth headphones.
 1. **The sounds are synthesised on the device** from kanso's recipes
    (`lib/selfcare/`, host-tested): a noise layer (white, pink, brown,
    waves) and a soundscape (chord with chimes, deep, spheres, music box,
-   lofi), each at its own level, kanso's 1.6 x for the soundscape, its
-   timer fading over the last minute. Rejected: pre-rendered files — the
+   lofi), each at its own level, kanso's 1.6 x for the soundscape.
+   Endless: the main menu's sleep timer ends them (its fade reaches the
+   tone output through `outputGain`, then the device sleeps). kanso's own
+   timer was built first and dropped the same day (user, 2026-12-04): two
+   timers for one job, and only the sleep timer turns the device off. Rejected: pre-rendered files — the
    levels would be fixed per file, and every combination a file (~5 GB
    with English).
 2. **kanso's room is a convolution with seconds of noise; here it is

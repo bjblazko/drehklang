@@ -86,8 +86,8 @@ screens.
   themselves over WLAN (see [Podcasts](#podcasts)). Everything else
   stays offline.
 - Self care, for falling asleep: guided meditations and sleep sounds —
-  noise and five soundscapes, each at its own level, endless or on a
-  timer that fades out (see [Self care](#self-care)).
+  noise and five soundscapes, each at its own level, until the sleep
+  timer fades them out (see [Self care](#self-care)).
 - Haptic feedback: a tick on every tap, a double click when something
   can't be done, a soft bump on lock and unlock, and hits and crashes in
   the games. Settings > Haptic feedback.
@@ -367,9 +367,11 @@ Self care plays guided meditations and sleep sounds from the sibling
 project kanso. The sounds are made on the device: white, pink or brown
 noise, or waves, under a chord with chimes, a deep drone, spheres, a
 music box or lofi. Each of the two layers has its own level; tap a level
-on the player and turn the knob. The timer (endless, or 15–90 minutes)
-fades out over its last minute. Under Sounds, "First" plays a meditation
-alone before the sounds fade in.
+on the player and turn the knob. The sounds are endless: the sleep timer
+(Sounds > Sleep timer, the same as the main menu's) fades them out and
+puts the device to sleep. Under Sounds, "First" plays a meditation alone
+before the sounds fade in. Play and Pause on Bluetooth headphones pause
+and resume it.
 
 The meditations are kanso's spoken lines, copied to the card once:
 
