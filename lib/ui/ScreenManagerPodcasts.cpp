@@ -5,6 +5,7 @@
 
 #include <lvgl.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <ctime>
 
@@ -32,7 +33,9 @@ constexpr lv_coord_t kPodButtonHeight = 44;
 constexpr lv_coord_t kPodButtonGap = 12;
 constexpr lv_coord_t kPodStatusY = 96;
 constexpr lv_coord_t kPodDetailY = 136;
-constexpr lv_coord_t kPodPercentY = 214;
+constexpr lv_coord_t kPodBarY = 204;
+constexpr lv_coord_t kPodBarWidth = 200;
+constexpr lv_coord_t kPodPercentY = 220;
 constexpr lv_coord_t kPodStopY = 262;
 constexpr uint32_t kPodRefreshMs = 500;
 // The podcast root's two action rows, before one row per podcast.
@@ -154,6 +157,15 @@ void ScreenManager::renderPodcastSync() {
   podcastStatus_ = centredLabel(screen_, &drehklang_text_font_20, theme::ink(), kPodStatusY);
   podcastDetail_ = centredLabel(screen_, &drehklang_text_font_16, theme::structure(), kPodDetailY);
   podcastPercent_ = centredLabel(screen_, &drehklang_text_font_20, theme::ink(), kPodPercentY);
+  // How far the whole round is: the feeds, then the episodes, each its share.
+  podcastBar_ = lv_bar_create(screen_);
+  lv_obj_set_size(podcastBar_, kPodBarWidth, 6);
+  lv_obj_align(podcastBar_, LV_ALIGN_TOP_MID, 0, kPodBarY);
+  lv_bar_set_range(podcastBar_, 0, 1000);
+  // Time passing: Braun yellow, as the song's ring (Theme.h, ADR 0008).
+  lv_obj_set_style_bg_color(podcastBar_, theme::surfaceAlt(), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(podcastBar_, theme::time(), LV_PART_INDICATOR);
+  lv_obj_add_flag(podcastBar_, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t *stop = podButton(screen_, "Stop", (drivers::kLcdHorRes - kPodButtonWidth) / 2, kPodStopY,
                              onPodcastStopClicked, this);
   theme::styleSecondaryButton(stop);
@@ -179,7 +191,27 @@ void ScreenManager::tickPodcastSync(uint32_t nowMs, bool visible) {
 void ScreenManager::applyPodcastProgress(uint32_t nowMs) {
   if (!podcastRunner_ || !podcastStatus_) return;
   const podcast::SyncProgress p = podcastRunner_->progress();
-  lv_label_set_text(podcastStatus_, phaseText(p.phase));
+  // "Checking feeds, 3 of 12" -- and the bar over the whole step.
+  uint16_t index = 0, count = 0;
+  if (p.phase == Phase::Feeds) {
+    index = p.feedIndex;
+    count = p.feedCount;
+  } else if (p.phase == Phase::Downloading) {
+    index = p.jobIndex;
+    count = p.jobCount;
+  }
+  if (count > 0 && index > 0) {
+    char status[48];
+    std::snprintf(status, sizeof(status), "%s, %u of %u", phaseText(p.phase), static_cast<unsigned>(index),
+                  static_cast<unsigned>(count));
+    lv_label_set_text(podcastStatus_, status);
+    const float within = p.total > 0 ? std::min(1.0f, static_cast<float>(p.bytes) / p.total) : 0.0f;
+    lv_bar_set_value(podcastBar_, static_cast<int32_t>(1000 * (index - 1 + within) / count), LV_ANIM_OFF);
+    lv_obj_clear_flag(podcastBar_, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_label_set_text(podcastStatus_, phaseText(p.phase));
+    lv_obj_add_flag(podcastBar_, LV_OBJ_FLAG_HIDDEN);
+  }
   const std::string detail = p.episode.empty() ? p.podcast : p.podcast + "\n" + p.episode;
   setClampedText(podcastDetail_, detail.c_str(), 3);
   const bool loadingFeed = p.phase == Phase::Feeds && p.bytes > 0;

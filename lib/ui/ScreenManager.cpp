@@ -1353,41 +1353,7 @@ void ScreenManager::renderNowPlaying() {
   // into it). Deliberately not the progress ring's yellow -- the two
   // replace each other in the same place, and one color would make a
   // volume change look like the song position jumped.
-  ui_widgets::EdgeArcConfig volumeArcConfig;
-  volumeArcConfig.startAngle = 135;
-  volumeArcConfig.endAngle = 45;
-  volumeArcConfig.widthPx = 12;
-  volumeArcConfig.color = theme::accent();
-  volumeArcConfig.hasBackgroundColor = true;
-  volumeArcConfig.backgroundColor = theme::surfaceAlt();
-  volumeArcHost_ = makeEdgeArcHost(screen_);
-  volumeArc_.create(volumeArcHost_, volumeArcConfig,
-                     playback::PlaybackStateMachine::kMinVolume,
-                     playback::PlaybackStateMachine::kMaxVolume);
-  volumeArc_.setValue(static_cast<int32_t>(playback_.volume()));
-  lv_obj_add_flag(volumeArcHost_, LV_OBJ_FLAG_HIDDEN);
-
-  // Numeric readout in an ink pill over the cover slot's center --
-  // readable on top of any cover image or the spectrum, and created after
-  // them so LVGL's creation-order z-stacking draws it on top.
-  volumeHudPill_ = lv_obj_create(screen_);
-  lv_obj_set_size(volumeHudPill_, 72, 44);
-  lv_coord_t pillY = kCoverY + slotSize / 2 - 22;
-  lv_obj_align(volumeHudPill_, LV_ALIGN_TOP_MID, 0, pillY);
-  lv_obj_set_style_radius(volumeHudPill_, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(volumeHudPill_, theme::ink(), 0);
-  lv_obj_set_style_border_width(volumeHudPill_, 0, 0);
-  lv_obj_set_style_pad_all(volumeHudPill_, 0, 0);
-  lv_obj_clear_flag(volumeHudPill_, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_clear_flag(volumeHudPill_, LV_OBJ_FLAG_CLICKABLE);
-  volumeHudLabel_ = lv_label_create(volumeHudPill_);
-  lv_obj_set_style_text_font(volumeHudLabel_, &drehklang_text_font_28, 0);
-  lv_obj_set_style_text_color(volumeHudLabel_, theme::surface(), 0);
-  char volText[8];
-  snprintf(volText, sizeof(volText), "%d", playback_.volume());
-  lv_label_set_text(volumeHudLabel_, volText);
-  lv_obj_center(volumeHudLabel_);
-  lv_obj_add_flag(volumeHudPill_, LV_OBJ_FLAG_HIDDEN);
+  createVolumeHud(kCoverY + slotSize / 2 - 22);
 
   // Options handle -- bottom-center, mirroring the back chevron at the top.
   // Shuffle, repeat, cover/spectrum and lock moved behind it (ADR 0014):
@@ -1682,6 +1648,46 @@ void ScreenManager::tickSlotBand(uint32_t dtMs) {
   slotBand_.showScope(count, window.sampleRate, kMusicTimebaseHz, levelDb);
 }
 
+// The volume ring flush against the bezel and its number in an ink pill
+// at `pillY`, both hidden until the knob turns (updateVolumeDisplay() and
+// tickVolumeHud()). Now Playing's, and Self care's player's.
+void ScreenManager::createVolumeHud(lv_coord_t pillY) {
+  ui_widgets::EdgeArcConfig volumeArcConfig;
+  volumeArcConfig.startAngle = 135;
+  volumeArcConfig.endAngle = 45;
+  volumeArcConfig.widthPx = 12;
+  volumeArcConfig.color = theme::accent();
+  volumeArcConfig.hasBackgroundColor = true;
+  volumeArcConfig.backgroundColor = theme::surfaceAlt();
+  volumeArcHost_ = makeEdgeArcHost(screen_);
+  volumeArc_.create(volumeArcHost_, volumeArcConfig,
+                     playback::PlaybackStateMachine::kMinVolume,
+                     playback::PlaybackStateMachine::kMaxVolume);
+  volumeArc_.setValue(static_cast<int32_t>(playback_.volume()));
+  lv_obj_add_flag(volumeArcHost_, LV_OBJ_FLAG_HIDDEN);
+
+  // Numeric readout in an ink pill over the cover slot's center --
+  // readable on top of any cover image or the spectrum, and created after
+  // them so LVGL's creation-order z-stacking draws it on top.
+  volumeHudPill_ = lv_obj_create(screen_);
+  lv_obj_set_size(volumeHudPill_, 72, 44);
+  lv_obj_align(volumeHudPill_, LV_ALIGN_TOP_MID, 0, pillY);
+  lv_obj_set_style_radius(volumeHudPill_, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(volumeHudPill_, theme::ink(), 0);
+  lv_obj_set_style_border_width(volumeHudPill_, 0, 0);
+  lv_obj_set_style_pad_all(volumeHudPill_, 0, 0);
+  lv_obj_clear_flag(volumeHudPill_, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(volumeHudPill_, LV_OBJ_FLAG_CLICKABLE);
+  volumeHudLabel_ = lv_label_create(volumeHudPill_);
+  lv_obj_set_style_text_font(volumeHudLabel_, &drehklang_text_font_28, 0);
+  lv_obj_set_style_text_color(volumeHudLabel_, theme::surface(), 0);
+  char volText[8];
+  snprintf(volText, sizeof(volText), "%d", playback_.volume());
+  lv_label_set_text(volumeHudLabel_, volText);
+  lv_obj_center(volumeHudLabel_);
+  lv_obj_add_flag(volumeHudPill_, LV_OBJ_FLAG_HIDDEN);
+}
+
 void ScreenManager::setProgressRingVisible(bool visible) {
   if (!progressArcHost_) return;
   if (visible) {
@@ -1718,6 +1724,8 @@ void ScreenManager::applyShuttleIndicator() {
 
 void ScreenManager::updateVolumeDisplay(uint32_t nowMs) {
   if (!volumeArcHost_ || !volumeHudLabel_) return;
+  // Self care's knob is setting a level, not the volume.
+  if (tabs_.activeStack().current().kind == ScreenKind::SelfCarePlayer && selfCareEditRow_ > 0) return;
   volumeArc_.setValue(static_cast<int32_t>(playback_.volume()));
   char volText[8];
   snprintf(volText, sizeof(volText), "%d", playback_.volume());

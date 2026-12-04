@@ -64,6 +64,17 @@ void test_connection_events_are_not_buttons() {
                     static_cast<int>(actionFor(BtEvent::Connected, c)));
 }
 
+void test_self_care_takes_play_and_pause() {
+  ButtonContext c;
+  c.hasTrack = true;  // the music it paused is still there
+  c.selfCare = true;
+  TEST_ASSERT_EQUAL(int(ButtonAction::PauseSelfCare), int(actionFor(BtEvent::Pause, c)));
+  TEST_ASSERT_EQUAL(int(ButtonAction::None), int(actionFor(BtEvent::Play, c)));  // already sounding
+  c.selfCarePaused = true;
+  TEST_ASSERT_EQUAL(int(ButtonAction::ResumeSelfCare), int(actionFor(BtEvent::Play, c)));
+  TEST_ASSERT_EQUAL(int(ButtonAction::None), int(actionFor(BtEvent::Pause, c)));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_pause_while_playing_toggles_the_player);
@@ -73,5 +84,6 @@ int main() {
   RUN_TEST(test_tones_start_and_stop);
   RUN_TEST(test_games_ignore_the_button);
   RUN_TEST(test_connection_events_are_not_buttons);
+  RUN_TEST(test_self_care_takes_play_and_pause);
   return UNITY_END();
 }

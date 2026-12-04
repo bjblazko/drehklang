@@ -51,9 +51,11 @@ SyncProgress PodcastSync::run(const std::vector<std::string> &feedUrls, int64_t 
     subscribed.push_back(std::move(state));
   }
 
+  progress_.feedCount = static_cast<uint16_t>(subscribed.size());
   tell(SyncProgress::Phase::Feeds);
   for (auto &state : subscribed) {
     if (cancel.load()) break;
+    ++progress_.feedIndex;
     refreshFeed(state);
   }
 
@@ -64,9 +66,11 @@ SyncProgress PodcastSync::run(const std::vector<std::string> &feedUrls, int64_t 
     for (const auto &state : subscribed) {
       if (!state.episodes.empty()) save(state);
     }
+    progress_.jobCount = static_cast<uint16_t>(jobs.size());
     tell(SyncProgress::Phase::Downloading);
     for (const auto &job : jobs) {
       if (cancel.load() || progress_.cardFull) break;
+      ++progress_.jobIndex;
       download(job, subscribed);
     }
   }
@@ -100,6 +104,8 @@ void PodcastSync::refreshFeed(PodcastState &state) {
       state.feedUrl, headers,
       [this](const FetchResult &r) {
         if (now_ == 0 && r.dateUnix != 0) now_ = r.dateUnix;
+        // Most feed servers say how big the feed is: then it shows as a share.
+        if (r.status == 200 && r.contentLength > 0) progress_.total = static_cast<uint64_t>(r.contentLength);
         return r.status == 200;
       },
       [&](const uint8_t *data, size_t len) {

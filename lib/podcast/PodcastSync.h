@@ -22,6 +22,9 @@ struct SyncProgress {
   uint64_t bytes = 0, total = 0;
   uint32_t kbPerSecond = 0;
   uint16_t newEpisodes = 0, failedFeeds = 0;
+  // Which feed is being read, and which download is running, of how many
+  // (1-based; 0 before the first). With `total` 0 a feed's size is unknown.
+  uint16_t feedIndex = 0, feedCount = 0, jobIndex = 0, jobCount = 0;
   bool cardFull = false;
 };
 

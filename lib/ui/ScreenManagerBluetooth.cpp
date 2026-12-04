@@ -7,6 +7,7 @@
 #include <string>
 
 #include "HeadphoneButton.h"
+#include "ToneOutput.h"
 #include "ScreenManager.h"
 
 namespace drehklang::ui {
@@ -226,7 +227,17 @@ void ScreenManager::onHeadphoneButton(BtEvent event) {
   context.toneRunning = toneSession_ != nullptr && toneSession_->running();
   context.hasTrack = playback_.hasQueue();
   context.playing = playback_.state() == playback::PlaybackState::Playing;
+  context.selfCare = selfCareSounding();
+  context.selfCarePaused = selfCareOutput_ != nullptr && selfCareOutput_->selfCarePaused();
   switch (bluetooth::actionFor(event, context)) {
+    case bluetooth::ButtonAction::PauseSelfCare:
+      selfCareOutput_->pauseSelfCare(true);
+      if (kind == ScreenKind::SelfCarePlayer) updateSelfCarePlayer();
+      break;
+    case bluetooth::ButtonAction::ResumeSelfCare:
+      selfCareOutput_->pauseSelfCare(false);
+      if (kind == ScreenKind::SelfCarePlayer) updateSelfCarePlayer();
+      break;
     case bluetooth::ButtonAction::TogglePlayer:
       playback_.togglePlayPause(millis());
       render();

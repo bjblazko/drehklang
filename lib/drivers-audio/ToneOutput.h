@@ -77,6 +77,10 @@ class ToneOutput : public games::BlipPlayer,
   // old ones (the task must be done reading them), or when something else
   // takes the output.
   void endSelfCareNow();
+  // From the headphones' Play/Pause: the sound fades within a chunk and
+  // holds where it is, timer included; Bluetooth gets silence meanwhile.
+  void pauseSelfCare(bool paused);
+  bool selfCarePaused() const { return selfCarePaused_.load(); }
   // Something of Self care is audible, or fading.
   bool selfCareSounding() const { return selfCareActive_.load(); }
   selfcare::Session::Phase selfCarePhase();
@@ -130,6 +134,9 @@ class ToneOutput : public games::BlipPlayer,
   std::unique_ptr<selfcare::Session> session_;
   SemaphoreHandle_t selfCareMutex_ = nullptr;
   std::atomic<bool> selfCareActive_{false};
+  std::atomic<bool> selfCarePaused_{false};
+  // The chunk after a pause or a resume ramps, so neither clicks.
+  float selfCareGain_ = 1;
 #ifdef DREHKLANG_SELFCARE_DEBUG
   volatile uint32_t scTotalUs_ = 0, scChunks_ = 0, scWorstUs_ = 0, scWritten_ = 0, scRefused_ = 0;
   volatile int16_t scPeak_ = 0;

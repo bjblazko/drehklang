@@ -106,6 +106,8 @@ void ToneOutput::startSelfCareSounds(const selfcare::SoundsChoice &choice) {
   fresh->startSounds(choice);
   Lock lock(selfCareMutex_);
   session_ = std::move(fresh);
+  selfCarePaused_ = false;
+  selfCareGain_ = 1;
   selfCareActive_ = true;
 }
 
@@ -116,6 +118,8 @@ void ToneOutput::startSelfCareMeditation(std::unique_ptr<selfcare::MeditationPla
   fresh->startMeditation(std::move(player), after);
   Lock lock(selfCareMutex_);
   session_ = std::move(fresh);
+  selfCarePaused_ = false;
+  selfCareGain_ = 1;
   selfCareActive_ = true;
 }
 
@@ -123,6 +127,12 @@ void ToneOutput::endSelfCareNow() {
   Lock lock(selfCareMutex_);
   session_.reset();
   selfCareActive_ = false;
+  selfCarePaused_ = false;
+}
+
+void ToneOutput::pauseSelfCare(bool paused) {
+  if (!selfCareActive_) return;
+  selfCarePaused_ = paused;
 }
 
 void ToneOutput::setSelfCareLevels(float noise, float scape) {
@@ -131,6 +141,11 @@ void ToneOutput::setSelfCareLevels(float noise, float scape) {
 }
 
 void ToneOutput::stopSelfCare() {
+  // Paused, it is silent already, and a fade would never be rendered.
+  if (selfCarePaused_) {
+    endSelfCareNow();
+    return;
+  }
   Lock lock(selfCareMutex_);
   if (session_) session_->stop();
 }
@@ -163,6 +178,16 @@ bool ToneOutput::writeSelfCareChunk() {
     if (took > scWorstUs_) scWorstUs_ = took;
 #endif
     if (session_->phase() == selfcare::Session::Phase::Idle) selfCareActive_ = false;
+  }
+  // A pause or a resume ramps over this chunk (4 ms): no click.
+  const float target = selfCarePaused_ ? 0.0f : 1.0f;
+  if (selfCareGain_ != target || target == 0) {
+    for (size_t i = 0; i < kChunkFrames; ++i) {
+      const float g = selfCareGain_ + (target - selfCareGain_) * static_cast<float>(i + 1) / kChunkFrames;
+      chunk_[i * 2] = static_cast<int16_t>(chunk_[i * 2] * g);
+      chunk_[i * 2 + 1] = static_cast<int16_t>(chunk_[i * 2 + 1] * g);
+    }
+    selfCareGain_ = target;
   }
   auto &stage = audioOutputStage();
   for (size_t i = 0; i < kChunkFrames * 2; ++i) {
@@ -234,7 +259,8 @@ void ToneOutput::taskTrampoline(void *self) {
 
 void ToneOutput::taskLoop() {
   for (;;) {
-    if (selfCareActive_) {
+    // Paused and faded out: the loop below feeds Bluetooth silence.
+    if (selfCareActive_ && !(selfCarePaused_ && selfCareGain_ == 0)) {
       if (!writeSelfCareChunk()) vTaskDelay(pdMS_TO_TICKS(kPollMs));
       continue;
     }

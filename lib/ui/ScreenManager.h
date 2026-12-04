@@ -175,6 +175,7 @@ class ScreenManager : public input::KnobSink {
   // last updateVolumeDisplay() call. A no-op if the HUD isn't currently
   // showing. Call every loop() iteration, like updateElapsedTimeDisplay().
   void tickVolumeHud(uint32_t nowMs);
+  void createVolumeHud(lv_coord_t pillY);
 
   // Cheap live update of the elapsed-time readout and song-progress ring
   // on the Now Playing screen -- call every loop() iteration. A no-op if
@@ -1040,6 +1041,7 @@ class ScreenManager : public input::KnobSink {
   lv_obj_t *podcastStatus_ = nullptr;
   lv_obj_t *podcastDetail_ = nullptr;
   lv_obj_t *podcastPercent_ = nullptr;
+  lv_obj_t *podcastBar_ = nullptr;  // the whole round: feeds, then episodes
   uint32_t podcastShownMs_ = 0;
   uint64_t podcastLastBytes_ = 0;
   uint32_t podcastLastBytesMs_ = 0;

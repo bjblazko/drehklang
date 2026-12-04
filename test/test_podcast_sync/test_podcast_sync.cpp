@@ -315,6 +315,30 @@ void test_without_any_clock_nothing_is_deleted() {
   TEST_ASSERT_TRUE(w.files.exists(kNewestPath));
 }
 
+void test_progress_counts_feeds_and_episodes() {
+  World w;
+  PodcastSync sync(w.files, w.fetcher);
+  std::vector<SyncProgress> seen;
+  sync.run({"https://nowhere.example/feed", kFeedUrl}, 1793613600, w.cancel,
+           [&](const SyncProgress &p) { seen.push_back(p); });
+  bool sawSecondFeed = false, sawJob = false;
+  for (const auto &p : seen) {
+    if (p.phase == SyncProgress::Phase::Feeds && p.feedIndex == 2) {
+      TEST_ASSERT_EQUAL(2, p.feedCount);
+      sawSecondFeed = true;
+      // The fake server announces the feed's size.
+      if (p.bytes > 0) TEST_ASSERT_EQUAL(feedXml(5).size(), p.total);
+    }
+    if (p.phase == SyncProgress::Phase::Downloading && !p.episode.empty()) {
+      TEST_ASSERT_EQUAL(1, p.jobIndex);
+      TEST_ASSERT_EQUAL(1, p.jobCount);
+      sawJob = true;
+    }
+  }
+  TEST_ASSERT_TRUE(sawSecondFeed);
+  TEST_ASSERT_TRUE(sawJob);
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_new_feed_loads_its_newest_episode);
@@ -327,6 +351,7 @@ int main(int, char **) {
   RUN_TEST(test_played_episode_is_deleted_after_five_days);
   RUN_TEST(test_unsubscribed_feed_only_expires);
   RUN_TEST(test_reading_a_large_feed_reports_its_bytes);
+  RUN_TEST(test_progress_counts_feeds_and_episodes);
   RUN_TEST(test_clock_comes_from_the_feed_server);
   RUN_TEST(test_without_any_clock_nothing_is_deleted);
   return UNITY_END();

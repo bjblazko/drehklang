@@ -324,6 +324,9 @@ void ScreenManager::renderSelfCarePlayer() {
     lv_obj_set_size(selfCareBar_, kScWidth - 40, 6);
     lv_obj_align(selfCareBar_, LV_ALIGN_TOP_MID, 0, kScBarY);
     lv_bar_set_range(selfCareBar_, 0, 1000);
+    // Time passing: Braun yellow, as the song's ring (Theme.h, ADR 0008).
+    lv_obj_set_style_bg_color(selfCareBar_, theme::surfaceAlt(), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(selfCareBar_, theme::time(), LV_PART_INDICATOR);
   } else {
     // Each layer's level: tap, then turn.
     for (int layer = 0; layer < 2; ++layer) {
@@ -335,6 +338,9 @@ void ScreenManager::renderSelfCarePlayer() {
   lv_obj_t *stop = scButton(screen_, 108, kScStopY, &ScreenManager::onSelfCareStopClicked, this, 0);
   lv_label_set_text(lv_obj_get_child(stop, 0), "Stop");
   theme::styleSecondaryButton(stop);
+  // The volume, as on Now Playing: the ring at the bezel and its number
+  // over the time while the knob turns (created last, so on top).
+  createVolumeHud(kScTimeY - 6);
   updateSelfCarePlayer();
 }
 
@@ -343,7 +349,8 @@ void ScreenManager::updateSelfCarePlayer() {
   const Session::Phase phase = selfCareOutput_->selfCarePhase();
   const float left = selfCareOutput_->selfCareRemainingSeconds();
   lv_label_set_text(selfCareTime_, selfcare::remainingLabel(left).c_str());
-  const char *status = phase == Session::Phase::Meditation ? "Meditation"
+  const char *status = selfCareOutput_->selfCarePaused()    ? "Paused"
+                       : phase == Session::Phase::Meditation ? "Meditation"
                        : phase == Session::Phase::Ending   ? "Stopping"
                        : left < 0                          ? "Sounds"
                                                            : "Sounds, then quiet";
