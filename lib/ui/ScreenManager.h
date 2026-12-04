@@ -1042,6 +1042,8 @@ class ScreenManager : public input::KnobSink {
   lv_obj_t *podcastDetail_ = nullptr;
   lv_obj_t *podcastPercent_ = nullptr;
   lv_obj_t *podcastBar_ = nullptr;  // the whole round: feeds, then episodes
+  lv_obj_t *podcastCount_ = nullptr;  // "Episode 2 of 11 in all", under it
+  lv_obj_t *podcastItemBar_ = nullptr;  // this feed or episode, under its share
   uint32_t podcastShownMs_ = 0;
   uint64_t podcastLastBytes_ = 0;
   uint32_t podcastLastBytesMs_ = 0;
