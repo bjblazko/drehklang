@@ -86,6 +86,14 @@ restart. Rebuilding the core with WLAN and TLS in PSRAM
   asserted on the device). The main loop persists the session's results
   before the restart (`PodcastSessionRunner::persistResults()`).
 - Web radio stays out: it needs WLAN while playing.
+- Downloads run at ~130-270 KB/s whatever the WLAN does: the prebuilt
+  core's TCP window is 5760 bytes (`CONFIG_LWIP_TCP_WND_DEFAULT`, window
+  scaling off, compiled into liblwip), so a connection carries at most
+  5.7 KB per round trip (28-57 ms to the feed servers, 2026-12-04).
+  Considered: two or three connections at once (Range pieces; ~2-3x, if
+  the ~12 KB of internal RAM left during a session allows), or a core
+  built with esp32-arduino-lib-builder with a large window (~1-2 MB/s,
+  but our own core to maintain). The user chose to leave it as it is.
 - Playing a podcast MP3 left ~1 KB of the loop task's stack. The cause
   was not podcasts: `Mp3Duration::readSeconds()` kept its 4 KB sync
   buffer on the stack, and it runs on the loop whenever any MP3 opens.
