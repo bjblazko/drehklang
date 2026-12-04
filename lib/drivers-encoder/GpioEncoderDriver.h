@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "EncoderDriver.h"
+#include "KnobDecoder.h"
 
 namespace drehklang::drivers {
 
@@ -38,6 +39,21 @@ class GpioEncoderDriver : public input::EncoderDriver {
 
   void begin();
 
+#ifdef DREHKLANG_ENCODER_DEBUG
+  // Raw pin states with their times, for "ENC" over serial: what the
+  // contacts really do while the knob rests or wobbles on a detent.
+  struct RawEdge {
+    uint32_t micros;
+    uint8_t state;
+    int16_t position;
+  };
+  static constexpr size_t kRawLogSize = 256;
+  // Copies and clears the log; returns how many edges were copied.
+  size_t drainRawLog(RawEdge *out, size_t max);
+#endif
+
+  void setSteady(bool steady) override { decoder_.setSteady(steady); }
+
   int16_t readDelta() override {
     noInterrupts();
     int16_t delta = position_;
@@ -47,11 +63,6 @@ class GpioEncoderDriver : public input::EncoderDriver {
   }
 
  private:
-  // How long after counting a step to ignore a newly-closing contact --
-  // rejects overshoot at the boundary between two fast consecutive
-  // detents without adding any delay to the counting decision itself.
-  static constexpr uint32_t kRefractoryMicros = 3000;
-
   // Defined IRAM_ATTR in the .cpp: reachable from the ISR, so must not be
   // evicted to flash (which can be temporarily inaccessible, e.g. during an
   // SD/NVS write) while an edge could fire. Only on the definition:
@@ -61,15 +72,16 @@ class GpioEncoderDriver : public input::EncoderDriver {
   void handleInterrupt();
   static void isr();
 
-  enum class PendingContact : uint8_t { kNone, kA, kB };
-
   uint8_t pinA_;
   uint8_t pinB_;
-  // Which single contact (if any) closed since the last time both were
-  // seen open (rest, pinState 11) -- see the class comment.
-  volatile PendingContact pending_ = PendingContact::kNone;
-  volatile uint32_t lastCountMicros_ = 0;
+  // The counting itself (host-tested): which contact led, overshoot,
+  // and the steady mode against a wobbling detent.
+  input::KnobDecoder decoder_;
   volatile int16_t position_ = 0;
+#ifdef DREHKLANG_ENCODER_DEBUG
+  RawEdge rawLog_[kRawLogSize];
+  volatile size_t rawCount_ = 0;
+#endif
   static GpioEncoderDriver *instance_;
 };
 

@@ -58,6 +58,7 @@
 #include "StereoLevels.h"
 #include "VisualizationSettings.h"
 #include "VuNeedle.h"
+#include "KnobSteadying.h"
 #include "ListPlaceMemory.h"
 #include "PodcastContinue.h"
 #include "PodcastLibrary.h"
@@ -268,6 +269,7 @@ class ScreenManager : public input::KnobSink {
   void setPodcastRunner(podcast_device::PodcastSessionRunner &runner) { podcastRunner_ = &runner; }
   void setPodcastLibrary(podcast::PodcastLibrary &library) { podcastLibrary_ = &library; }
   void setPodcastContinue(podcast::ContinueSetting &setting) { podcastContinue_ = &setting; }
+  void setKnobSteadying(input::KnobSteadying &steadying) { knobSteadying_ = &steadying; }
   // `finishedPath` was just heard to the end: if it was an episode and the
   // user wants it, plays the next one (PodcastContinue.h). True if one
   // started.
@@ -556,7 +558,7 @@ class ScreenManager : public input::KnobSink {
     void (*open)(ScreenManager &self);
     std::string (*value)(const ScreenManager &self) = nullptr;
   };
-  static constexpr int kSettingsRowCount = 13;
+  static constexpr int kSettingsRowCount = 14;
   static const SettingsRow kSettingsRows[kSettingsRowCount];
   // Music's browse axes (ADR 0021): which shelf the Library tab is
   // rooted on, remembered across reboots.
@@ -979,6 +981,7 @@ class ScreenManager : public input::KnobSink {
   podcast_device::PodcastSessionRunner *podcastRunner_ = nullptr;
   podcast::PodcastLibrary *podcastLibrary_ = nullptr;
   podcast::ContinueSetting *podcastContinue_ = nullptr;
+  input::KnobSteadying *knobSteadying_ = nullptr;
   // Where the playing episode was started: its podcast's list or New.
   podcast::ContinueScope podcastScope_ = podcast::ContinueScope::Feed;
   // The episode each row of New or a podcast's list stands for.

@@ -376,6 +376,18 @@ const ScreenManager::SettingsRow
                Screen{ScreenKind::TouchCalibration, {}});
            self.render();
          }},
+        // A knob that flickers between two rows while resting on a
+        // detent (KnobDecoder).
+        {"Steady knob",
+         [](ScreenManager &self) {
+           if (!self.knobSteadying_) return;
+           self.knobSteadying_->setEnabled(!self.knobSteadying_->enabled());
+           self.render();
+         },
+         [](const ScreenManager &self) {
+           if (!self.knobSteadying_) return std::string();
+           return std::string(self.knobSteadying_->enabled() ? "On" : "Off");
+         }},
         {"About", [](ScreenManager &self) { self.openAbout(); }},
 };
 

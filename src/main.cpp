@@ -313,6 +313,7 @@ drehklang::drivers::SdPodcastFiles g_podcastFiles;
 drehklang::podcast::PodcastLibrary g_podcastLibrary(g_podcastFiles);
 drehklang::podcast::EpisodePositionKeeper g_episodeKeeper(g_podcastLibrary);
 drehklang::podcast::ContinueSetting g_podcastContinue(g_nvsStore);
+drehklang::input::KnobSteadying g_knobSteadying(g_nvsStore, g_encoder);
 uint32_t g_podcastFinishedMs = 0;
 uint32_t g_lastInputMs = 0;
 drehklang::ui::BatteryIndicator g_batteryIndicator(g_batteryMonitor);
@@ -406,6 +407,7 @@ void setup() {
       drehklang::drivers::NvsKeyValueStore::kNamespace);
 
   g_encoder.begin();
+  g_knobSteadying.begin();
   g_batteryAdc.begin();
   g_audioDriver.begin();
   g_toneOutput.begin();
@@ -564,6 +566,7 @@ void setup() {
     g_screenManager.setPodcastLibrary(g_podcastLibrary);
     g_podcastContinue.begin();
     g_screenManager.setPodcastContinue(g_podcastContinue);
+    g_screenManager.setKnobSteadying(g_knobSteadying);
     if (g_podcastRecord) {
       constexpr drehklang::ui_widgets::MessageAnchor kCenter{
           drehklang::drivers::kLcdHorRes / 2, drehklang::drivers::kLcdVerRes / 2};
@@ -656,6 +659,17 @@ void pollSerialCommands() {
                         static_cast<unsigned long>(getCpuFrequencyMhz()),
                         heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                         uxTaskGetStackHighWaterMark(nullptr));
+#ifdef DREHKLANG_ENCODER_DEBUG
+        } else if (strcmp(buf, "ENC") == 0) {
+          static drehklang::drivers::GpioEncoderDriver::RawEdge edges[
+              drehklang::drivers::GpioEncoderDriver::kRawLogSize];
+          const size_t n = g_encoder.drainRawLog(edges, drehklang::drivers::GpioEncoderDriver::kRawLogSize);
+          for (size_t i = 0; i < n; ++i) {
+            Serial.printf("[enc] %lu %u%u pos %d\n", static_cast<unsigned long>(edges[i].micros),
+                          (edges[i].state >> 1) & 1, edges[i].state & 1, edges[i].position);
+          }
+          Serial.printf("[enc] %u edges\n", static_cast<unsigned>(n));
+#endif
         } else if (sscanf(buf, "KNOB %d", &x) == 1) {
           g_injectedDetents += x;
         } else if (sscanf(buf, "BLIP %d", &x) == 1) {

@@ -4,12 +4,6 @@ namespace drehklang::drivers {
 
 GpioEncoderDriver *GpioEncoderDriver::instance_ = nullptr;
 
-namespace {
-constexpr uint8_t kRest = 0b11;
-constexpr uint8_t kAClosed = 0b01;
-constexpr uint8_t kBClosed = 0b10;
-}  // namespace
-
 void GpioEncoderDriver::begin() {
   pinMode(pinA_, INPUT_PULLUP);
   pinMode(pinB_, INPUT_PULLUP);
@@ -25,43 +19,26 @@ uint8_t IRAM_ATTR GpioEncoderDriver::readState() const {
 }
 
 void IRAM_ATTR GpioEncoderDriver::handleInterrupt() {
-  uint8_t s = readState();
-  if (s == kRest) {
-    // A detent completed if exactly one contact closed and released --
-    // count it now, using whichever contact led. If neither contact
-    // closed (spurious double-edge) there's nothing to count.
-    if (pending_ == PendingContact::kA) {
-      // Confirmed against real hardware feedback 2026-09-12: contact A
-      // leading (this sign) is clockwise, which is what a user expects
-      // to make it louder.
-      position_ = static_cast<int16_t>(position_ + 1);
-      lastCountMicros_ = micros();
-    } else if (pending_ == PendingContact::kB) {
-      position_ = static_cast<int16_t>(position_ - 1);
-      lastCountMicros_ = micros();
-    }
-    pending_ = PendingContact::kNone;
-  } else if (s == kAClosed) {
-    // The brief refractory window after a just-counted step rejects
-    // mechanical overshoot at the boundary between two consecutive fast
-    // detents (turning quickly can dip briefly through the *other*
-    // contact right as the previous one releases) -- without it, a
-    // continuous fast turn would occasionally register one stray step
-    // backwards. Found from real hardware feedback 2026-09-12.
-    if (pending_ == PendingContact::kNone &&
-        micros() - lastCountMicros_ >= kRefractoryMicros) {
-      pending_ = PendingContact::kA;
-    }
-  } else if (s == kBClosed) {
-    if (pending_ == PendingContact::kNone &&
-        micros() - lastCountMicros_ >= kRefractoryMicros) {
-      pending_ = PendingContact::kB;
-    }
+  const uint8_t s = readState();
+  position_ = static_cast<int16_t>(position_ + decoder_.edge(s, micros()));
+#ifdef DREHKLANG_ENCODER_DEBUG
+  if (rawCount_ < kRawLogSize) {
+    rawLog_[rawCount_] = RawEdge{micros(), s, position_};
+    rawCount_ = rawCount_ + 1;
   }
-  // s == 0 (both contacts closed) has never been observed on this
-  // hardware; if it ever occurs, treat it as ambiguous and ignore --
-  // pending_ is left as whatever it already was.
+#endif
 }
+
+#ifdef DREHKLANG_ENCODER_DEBUG
+size_t GpioEncoderDriver::drainRawLog(RawEdge *out, size_t max) {
+  noInterrupts();
+  const size_t n = rawCount_ < max ? rawCount_ : max;
+  for (size_t i = 0; i < n; ++i) out[i] = rawLog_[i];
+  rawCount_ = 0;
+  interrupts();
+  return n;
+}
+#endif
 
 void IRAM_ATTR GpioEncoderDriver::isr() {
   if (instance_) instance_->handleInterrupt();

@@ -14,6 +14,8 @@ class EncoderDriver {
   // Ticks since the last call (signed; positive = clockwise), and resets
   // the internal counter.
   virtual int16_t readDelta() = 0;
+  // Steady mode (KnobDecoder): ignores a knob wobbling on a detent.
+  virtual void setSteady(bool) {}
 };
 
 }  // namespace drehklang::input

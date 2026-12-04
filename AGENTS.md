@@ -54,6 +54,12 @@ so a log or a screenshot always names the source it came from.
   different encoder without re-capturing raw pin states first (the
   `drainLog`-style raw logging approach used to find this is worth
   repeating for any new input hardware, rather than guessing).
+- **A knob can rest right on a contact's edge** and flicker between two
+  rows when wobbled (this unit, 2026-12-04): one contact closes and opens
+  on its own. A real click is the leading contact, then the other one
+  touching within ~0.2 ms after it opens. Settings > Steady knob counts
+  only that (`input::KnobDecoder`, tested against captured edges). Build
+  with `-DDREHKLANG_ENCODER_DEBUG` and send `ENC` for the raw edges.
 - **Board config must be `4d_systems_esp32s3_gen4_r8n16`, not
   `esp32-s3-devkitc-1`.** The latter is explicitly labeled "No PSRAM" in
   its own board definition; using it (even with manual `psram_type`
