@@ -58,6 +58,7 @@
 #include "StereoLevels.h"
 #include "VisualizationSettings.h"
 #include "VuNeedle.h"
+#include "PodcastContinue.h"
 #include "PodcastLibrary.h"
 
 #include <functional>
@@ -265,6 +266,11 @@ class ScreenManager : public input::KnobSink {
   // Podcast sessions (ScreenManagerPodcasts.cpp).
   void setPodcastRunner(podcast_device::PodcastSessionRunner &runner) { podcastRunner_ = &runner; }
   void setPodcastLibrary(podcast::PodcastLibrary &library) { podcastLibrary_ = &library; }
+  void setPodcastContinue(podcast::ContinueSetting &setting) { podcastContinue_ = &setting; }
+  // `finishedPath` was just heard to the end: if it was an episode and the
+  // user wants it, plays the next one (PodcastContinue.h). True if one
+  // started.
+  bool continuePodcast(const std::string &finishedPath);
   // A modal question before a session that would stop the music; `done`
   // gets the answer. Nothing happens while one is already open.
   void askPodcastSync(std::function<void(bool)> done);
@@ -424,6 +430,7 @@ class ScreenManager : public input::KnobSink {
   std::string podcastCaption(const navigation::Screen &screen) const;
   void onPodcastRow(const navigation::Screen &screen, int itemId);
   void playEpisode(const podcast::EpisodeLocation &at);
+  void startEpisode(const podcast::EpisodeLocation &at);
   static void onPodcastRowHeld(lv_event_t *e);
   // ScreenManagerDictaphone.cpp.
   void renderDictaphone();
@@ -548,7 +555,7 @@ class ScreenManager : public input::KnobSink {
     void (*open)(ScreenManager &self);
     std::string (*value)(const ScreenManager &self) = nullptr;
   };
-  static constexpr int kSettingsRowCount = 11;
+  static constexpr int kSettingsRowCount = 13;
   static const SettingsRow kSettingsRows[kSettingsRowCount];
   // Music's browse axes (ADR 0021): which shelf the Library tab is
   // rooted on, remembered across reboots.
@@ -970,6 +977,9 @@ class ScreenManager : public input::KnobSink {
   // ScreenManagerPodcasts.cpp.
   podcast_device::PodcastSessionRunner *podcastRunner_ = nullptr;
   podcast::PodcastLibrary *podcastLibrary_ = nullptr;
+  podcast::ContinueSetting *podcastContinue_ = nullptr;
+  // Where the playing episode was started: its podcast's list or New.
+  podcast::ContinueScope podcastScope_ = podcast::ContinueScope::Feed;
   // The episode each row of New or a podcast's list stands for.
   std::vector<podcast::EpisodeLocation> podcastRows_;
   // A long press toggles played; the click LVGL sends after it must not

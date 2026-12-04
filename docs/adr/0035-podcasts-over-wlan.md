@@ -69,7 +69,11 @@ restart. Rebuilding the core with WLAN and TLS in PSRAM
    fourth collection: titles, dates and states come from the feed, so the
    tag index would only be in the way. Lists show each episode's date and
    state under its title; a long press marks it played or new; a
-   podcast's list pages at 100 episodes.
+   podcast's list pages at 100 episodes. When an episode ends, the next
+   unplayed, loaded one plays (Settings > Continue podcasts, on by
+   default): within its podcast when started from that podcast's list,
+   across podcasts by date when started from New; Settings > Next episode
+   chooses Newer (default, catching up) or Older (`PodcastContinue.h`).
 
 ## Consequences
 

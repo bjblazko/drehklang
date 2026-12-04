@@ -346,7 +346,11 @@ the device asks first — and the device restarts when it is done, back
 where it was. A new podcast brings its newest episode; older ones can be
 picked from its list (tap one marked "not loaded"). An episode heard to
 the end is deleted after 5 days; a long press on an episode marks it
-played or new.
+played or new. When an episode ends, the next unplayed one follows: from
+the same podcast if it was started from that podcast's list, from any
+podcast if it was started from New. Settings > Continue podcasts turns
+this off; Settings > Next episode picks the direction (Newer catches up,
+Older goes back from the latest).
 
 What leaves the device while it loads: requests to the podcasts' own
 servers and to wherever their episode links lead (often an analytics

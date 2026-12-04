@@ -50,6 +50,7 @@
 #include "Bookmarks.h"
 #include "PlaybackResumeSource.h"
 #include "EpisodePositionKeeper.h"
+#include "PodcastContinue.h"
 #include "PodcastLibrary.h"
 #include "PodcastSessionRunner.h"
 #include "SessionPolicy.h"
@@ -311,6 +312,7 @@ std::optional<drehklang::podcast::SessionRecord> g_podcastRecord;
 drehklang::drivers::SdPodcastFiles g_podcastFiles;
 drehklang::podcast::PodcastLibrary g_podcastLibrary(g_podcastFiles);
 drehklang::podcast::EpisodePositionKeeper g_episodeKeeper(g_podcastLibrary);
+drehklang::podcast::ContinueSetting g_podcastContinue(g_nvsStore);
 uint32_t g_podcastFinishedMs = 0;
 uint32_t g_lastInputMs = 0;
 drehklang::ui::BatteryIndicator g_batteryIndicator(g_batteryMonitor);
@@ -560,6 +562,8 @@ void setup() {
     if (bootScreen) lv_obj_del(bootScreen);
     g_screenManager.setPodcastRunner(g_podcastRunner);
     g_screenManager.setPodcastLibrary(g_podcastLibrary);
+    g_podcastContinue.begin();
+    g_screenManager.setPodcastContinue(g_podcastContinue);
     if (g_podcastRecord) {
       constexpr drehklang::ui_widgets::MessageAnchor kCenter{
           drehklang::drivers::kLcdHorRes / 2, drehklang::drivers::kLcdVerRes / 2};
@@ -1211,8 +1215,13 @@ void loop() {
       g_playback.state() == drehklang::playback::PlaybackState::Playing;
   if (g_wasPlaying && isPlayingNow && !g_audioDriver.isRunning()) {
     // A podcast episode heard to the end is played (podcasts design).
-    g_episodeKeeper.trackFinished(g_playback.currentPath(), podcastNowUnix());
+    const std::string finished = g_playback.currentPath();
+    g_episodeKeeper.trackFinished(finished, podcastNowUnix());
     g_playback.onTrackFinished(millis());
+    // And the next one, if the user wants that (PodcastContinue.h).
+    if (g_playback.state() != drehklang::playback::PlaybackState::Playing) {
+      g_screenManager.continuePodcast(finished);
+    }
     g_screenManager.render();
   }
   g_wasPlaying = isPlayingNow;

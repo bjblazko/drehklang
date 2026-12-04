@@ -307,6 +307,8 @@ void ScreenManager::onPodcastRow(const Screen &screen, int itemId) {
   const podcast::EpisodeLocation at = podcastRows_[itemId];
   podcast::Episode &e = podcastLibrary_->episode(at);
   if (e.state == podcast::EpisodeState::Downloaded || e.state == podcast::EpisodeState::Played) {
+    podcastScope_ =
+        screen.kind == ScreenKind::PodcastsNew ? podcast::ContinueScope::New : podcast::ContinueScope::Feed;
     playEpisode(at);
     return;
   }
@@ -322,13 +324,29 @@ void ScreenManager::onPodcastRow(const Screen &screen, int itemId) {
 
 // Plays from where the episode was left; a played one from its start.
 void ScreenManager::playEpisode(const podcast::EpisodeLocation &at) {
+  startEpisode(at);
+  goToNowPlaying();
+}
+
+void ScreenManager::startEpisode(const podcast::EpisodeLocation &at) {
   const podcast::Episode &e = podcastLibrary_->episode(at);
   const uint32_t now = lv_tick_get();
   const bool fromStart = e.state == podcast::EpisodeState::Played;
   playback_.cue({e.filePath}, 0, false, playback::PlayScope::File, fromStart ? 0 : e.filePosition,
                 fromStart ? 0 : e.elapsedSeconds, now);
   playback_.togglePlayPause(now);
-  goToNowPlaying();
+}
+
+// Stays on whatever screen is showing: the episode ended unattended.
+bool ScreenManager::continuePodcast(const std::string &finishedPath) {
+  if (!podcastLibrary_ || !podcastContinue_ || !podcastContinue_->enabled()) return false;
+  podcast::EpisodeLocation at, next;
+  if (!podcastLibrary_->find(finishedPath, at)) return false;
+  if (!podcast::nextEpisode(podcastLibrary_->states(), at, podcastScope_, podcastContinue_->order(), next)) {
+    return false;
+  }
+  startEpisode(next);
+  return true;
 }
 
 void ScreenManager::onPodcastRowHeld(lv_event_t *e) {

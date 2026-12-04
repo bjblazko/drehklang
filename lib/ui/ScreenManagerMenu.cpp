@@ -312,6 +312,28 @@ const ScreenManager::SettingsRow
          [](const ScreenManager &self) {
            return self.podcastRunner_ ? self.podcastRunner_->wifiName() : std::string();
          }},
+        // What follows an episode heard to the end (PodcastContinue.h).
+        {"Continue podcasts",
+         [](ScreenManager &self) {
+           if (!self.podcastContinue_) return;
+           self.podcastContinue_->setEnabled(!self.podcastContinue_->enabled());
+           self.render();
+         },
+         [](const ScreenManager &self) {
+           if (!self.podcastContinue_) return std::string();
+           return std::string(self.podcastContinue_->enabled() ? "On" : "Off");
+         }},
+        {"Next episode",
+         [](ScreenManager &self) {
+           if (!self.podcastContinue_) return;
+           const bool older = self.podcastContinue_->order() == podcast::ContinueOrder::Older;
+           self.podcastContinue_->setOrder(older ? podcast::ContinueOrder::Newer : podcast::ContinueOrder::Older);
+           self.render();
+         },
+         [](const ScreenManager &self) {
+           if (!self.podcastContinue_) return std::string();
+           return std::string(self.podcastContinue_->order() == podcast::ContinueOrder::Older ? "Older" : "Newer");
+         }},
         {"Brightness",
          [](ScreenManager &self) {
            self.tabs_.activeStack().push(Screen{ScreenKind::Brightness, {}});
