@@ -254,6 +254,8 @@ void ScreenManager::render() {
     renderDictaphone();
   } else if (current.kind == ScreenKind::PodcastSync) {
     renderPodcastSync();
+  } else if (current.kind == ScreenKind::SelfCarePlayer) {
+    renderSelfCarePlayer();
   } else if (current.kind == ScreenKind::Recording) {
     renderRecording();
   } else if (current.kind == ScreenKind::LicenceDetail) {
@@ -429,6 +431,11 @@ void ScreenManager::render() {
       case ScreenKind::PodcastsNew:
       case ScreenKind::PodcastShow:
         podcastListItems(current, items);
+        break;
+      case ScreenKind::SelfCare:
+      case ScreenKind::SelfCareMeditations:
+      case ScreenKind::SelfCareSounds:
+        selfCareListItems(current, items);
         break;
       case ScreenKind::Games:
         // A static table, like the Settings rows: the id is the row.
@@ -609,6 +616,9 @@ void ScreenManager::renderList(
     } else if (current.kind == ScreenKind::Bluetooth) {
       secondaryText = bluetoothRowValue(items[i].second);
       if (!secondaryText.empty()) secondary = secondaryText.c_str();
+    } else if (isSelfCareList(current.kind)) {
+      secondaryText = selfCareRowValue(current, items[i].second);
+      if (!secondaryText.empty()) secondary = secondaryText.c_str();
     } else if (isPodcastList(current.kind)) {
       // An episode's state in a word or its time left (podcasts design).
       secondaryText = podcastRowValue(current, items[i].second);
@@ -629,8 +639,10 @@ void ScreenManager::renderList(
       lv_label_set_text(valueLabel, secondary);
       lv_obj_set_style_pad_column(btn, 10, 0);
       // An episode's row is two lines: the title, then its date and state
-      // underneath -- both need the width (user, 2026-11-30).
-      if (current.kind == ScreenKind::PodcastsNew || current.kind == ScreenKind::PodcastShow) {
+      // underneath -- both need the width (user, 2026-11-30). A
+      // meditation's the same: its title, then its group and minutes.
+      if (current.kind == ScreenKind::PodcastsNew || current.kind == ScreenKind::PodcastShow ||
+          current.kind == ScreenKind::SelfCareMeditations) {
         lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
         lv_obj_set_style_pad_row(btn, 2, 0);
@@ -747,6 +759,7 @@ const char *ScreenManager::emptyListText(const navigation::Screen &screen) const
   if (screen.kind == ScreenKind::Recordings) return "No recordings yet";
   if (screen.kind == ScreenKind::PodcastsNew) return "Nothing new";
   if (screen.kind == ScreenKind::PodcastShow) return "No episodes yet";
+  if (screen.kind == ScreenKind::SelfCareMeditations) return "Copy the meditations\nfrom kanso to the card";
   if (library().tracks.empty()) return "Nothing scanned yet\nSettings > Rescan SD card";
   switch (screen.kind) {
     case ScreenKind::Genres:
@@ -910,6 +923,11 @@ std::string ScreenManager::captionTextFor(
       return "New";
     case ScreenKind::PodcastShow:
       return podcastCaption(screen);
+    case ScreenKind::SelfCare:
+    case ScreenKind::SelfCareMeditations:
+    case ScreenKind::SelfCareSounds:
+    case ScreenKind::SelfCarePlayer:
+      return selfCareCaption(screen);
     case ScreenKind::Recordings:
       return "Recordings";
     case ScreenKind::Recording:
@@ -1821,12 +1839,17 @@ void ScreenManager::onGameKnob(int16_t delta) {
     case ScreenKind::VideoPlayer:
       onVideoKnob(delta);
       break;
+    case ScreenKind::SelfCarePlayer:
+      onSelfCareKnob(delta);
+      break;
     default:
       break;
   }
 }
 
 void ScreenManager::onListMove(int16_t delta) {
+  // A Sounds row being set takes the knob (ScreenManagerSelfCare.cpp).
+  if (selfCareListKnob(delta)) return;
   if (tiles_) {
     moveHomeSelection(static_cast<int>(delta));
     return;
@@ -2060,6 +2083,11 @@ void ScreenManager::onListItemClicked(lv_event_t *e) {
     case ScreenKind::PodcastsNew:
     case ScreenKind::PodcastShow:
       self->onPodcastRow(current, ctx->itemId);
+      break;
+    case ScreenKind::SelfCare:
+    case ScreenKind::SelfCareMeditations:
+    case ScreenKind::SelfCareSounds:
+      self->onSelfCareRow(current, ctx->itemId);
       break;
     case ScreenKind::Videos:
       if (ctx->index >= 0 && static_cast<size_t>(ctx->index) < self->videoTitles_.size()) {

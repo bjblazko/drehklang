@@ -60,6 +60,8 @@
 #include "VuNeedle.h"
 #include "KnobSteadying.h"
 #include "ListPlaceMemory.h"
+#include "Catalogue.h"
+#include "SelfCareSettings.h"
 #include "PodcastContinue.h"
 #include "PodcastLibrary.h"
 
@@ -67,6 +69,10 @@
 
 namespace drehklang::podcast_device {
 class PodcastSessionRunner;
+}
+namespace drehklang::drivers {
+class ToneOutput;
+class SelfCareClips;
 }
 
 namespace drehklang::ui {
@@ -270,6 +276,14 @@ class ScreenManager : public input::KnobSink {
   void setPodcastLibrary(podcast::PodcastLibrary &library) { podcastLibrary_ = &library; }
   void setPodcastContinue(podcast::ContinueSetting &setting) { podcastContinue_ = &setting; }
   void setKnobSteadying(input::KnobSteadying &steadying) { knobSteadying_ = &steadying; }
+  // Self care (ScreenManagerSelfCare.cpp).
+  void setSelfCare(drivers::ToneOutput &output, drivers::SelfCareClips &clips, selfcare::SelfCareSettings &settings) {
+    selfCareOutput_ = &output;
+    selfCareClips_ = &clips;
+    selfCareSettings_ = &settings;
+  }
+  bool selfCareSounding() const;
+  void tickSelfCare(uint32_t nowMs, bool visible);
   // `finishedPath` was just heard to the end: if it was an episode and the
   // user wants it, plays the next one (PodcastContinue.h). True if one
   // started.
@@ -435,6 +449,22 @@ class ScreenManager : public input::KnobSink {
   void playEpisode(const podcast::EpisodeLocation &at);
   void startEpisode(const podcast::EpisodeLocation &at);
   static void onPodcastRowHeld(lv_event_t *e);
+  // ScreenManagerSelfCare.cpp.
+  static bool isSelfCareList(navigation::ScreenKind kind);
+  void selfCareListItems(const navigation::Screen &screen, std::vector<std::pair<std::string, int>> &items);
+  std::string selfCareRowValue(const navigation::Screen &screen, int itemId) const;
+  std::string selfCareCaption(const navigation::Screen &screen) const;
+  void onSelfCareRow(const navigation::Screen &screen, int itemId);
+  bool selfCareListKnob(int16_t delta);
+  void onSelfCareKnob(int16_t delta);
+  void renderSelfCarePlayer();
+  void updateSelfCarePlayer();
+  bool loadSelfCareCatalogue();
+  bool selfCareCanStart();
+  void startSelfCareMeditation(int index, bool withSounds);
+  void startSelfCareSounds();
+  static void onSelfCareStopClicked(lv_event_t *e);
+  static void onSelfCareLevelClicked(lv_event_t *e);
   // ScreenManagerDictaphone.cpp.
   void renderDictaphone();
   void renderRecording();
@@ -982,6 +1012,22 @@ class ScreenManager : public input::KnobSink {
   podcast::PodcastLibrary *podcastLibrary_ = nullptr;
   podcast::ContinueSetting *podcastContinue_ = nullptr;
   input::KnobSteadying *knobSteadying_ = nullptr;
+  drivers::ToneOutput *selfCareOutput_ = nullptr;
+  drivers::SelfCareClips *selfCareClips_ = nullptr;
+  selfcare::SelfCareSettings *selfCareSettings_ = nullptr;
+  selfcare::Catalogue selfCareCatalogue_;
+  // The Sounds row (or player level, 1 noise / 2 soundscape) the knob
+  // moves until tapped again or kSelfCareEditMs pass; -1: none.
+  int selfCareEditRow_ = -1;
+  uint32_t selfCareEditMs_ = 0;
+  // What the player shows: the meditation's index (-1: sounds only).
+  int selfCareMeditation_ = -1;
+  selfcare::Session::Phase selfCareShownPhase_ = selfcare::Session::Phase::Idle;
+  uint32_t selfCareShownMs_ = 0;
+  lv_obj_t *selfCareTime_ = nullptr;
+  lv_obj_t *selfCareStatus_ = nullptr;
+  lv_obj_t *selfCareBar_ = nullptr;
+  lv_obj_t *selfCareLevels_[2] = {nullptr, nullptr};
   // Where the playing episode was started: its podcast's list or New.
   podcast::ContinueScope podcastScope_ = podcast::ContinueScope::Feed;
   // The episode each row of New or a podcast's list stands for.

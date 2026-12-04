@@ -99,6 +99,12 @@ enum class ScreenKind {
   Podcasts,
   PodcastsNew,
   PodcastShow,
+  // Self care (docs/superpowers/specs/2026-12-04-self-care-design.md): the
+  // root, the meditations, the sounds' choices, and its own small player.
+  SelfCare,
+  SelfCareMeditations,
+  SelfCareSounds,
+  SelfCarePlayer,
 };
 
 // Parameters a screen needs to render itself. Only the fields relevant

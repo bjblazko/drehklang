@@ -89,6 +89,10 @@ class InputRouter {
       case navigation::ScreenKind::SleepTimer:
         sleepTimer_.step(delta, nowMs);
         break;
+      case navigation::ScreenKind::SelfCarePlayer:
+        // Volume, or the level of the row last tapped (the screen knows).
+        knobSink_.onGameKnob(delta);
+        break;
       case navigation::ScreenKind::TableTennis:
       case navigation::ScreenKind::Gravity:
       case navigation::ScreenKind::Circuit:

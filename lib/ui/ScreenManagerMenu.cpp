@@ -138,6 +138,10 @@ constexpr MenuEntry kMenuEntries[] = {
      [](navigation::TabController &tabs) {
        tabs.activeStack().push(Screen{ScreenKind::Podcasts, {}});
      }},
+    {DREHKLANG_ICON_SELF_CARE, "Self care",
+     [](navigation::TabController &tabs) {
+       tabs.activeStack().push(Screen{ScreenKind::SelfCare, {}});
+     }},
 };
 constexpr int kMenuEntryCount =
     static_cast<int>(sizeof(kMenuEntries) / sizeof(kMenuEntries[0]));
@@ -1107,6 +1111,11 @@ void ScreenManager::startUsbDrive() {
   // (ADR 0032); the card is not the computer's before that.
   if (recorder_ && recorder_->saving()) {
     refuse("Saving recording", kAnchor);
+    return;
+  }
+  // Self care reads its clips from the card while it plays.
+  if (selfCareSounding()) {
+    refuse("Self care is playing", kAnchor);
     return;
   }
   playback_.stop();

@@ -258,6 +258,7 @@ drehklang::drivers::Esp32AudioI2SDriver g_audioDriver(g_dac);
 drehklang::drivers::ToneOutput g_toneOutput(g_dac);
 // A meditation's spoken lines, loaded ahead on the main loop (Self care).
 drehklang::drivers::SelfCareClips g_selfCareClips;
+drehklang::selfcare::SelfCareSettings g_selfCareSettings(g_nvsStore);
 // The dictaphone (ADR 0032): two more owners of I2S0.
 drehklang::drivers::SdWavWriter g_wavWriter;
 drehklang::drivers::MicRecorder g_micRecorder(g_dac, g_wavWriter);
@@ -572,6 +573,8 @@ void setup() {
     g_podcastContinue.begin();
     g_screenManager.setPodcastContinue(g_podcastContinue);
     g_screenManager.setKnobSteadying(g_knobSteadying);
+    g_selfCareSettings.begin();
+    g_screenManager.setSelfCare(g_toneOutput, g_selfCareClips, g_selfCareSettings);
     if (g_podcastRecord) {
       constexpr drehklang::ui_widgets::MessageAnchor kCenter{
           drehklang::drivers::kLcdHorRes / 2, drehklang::drivers::kLcdVerRes / 2};
@@ -913,7 +916,9 @@ void tickPodcasts(uint32_t now, bool displayOn) {
   in.msSinceBoot = now;
   in.msSinceLastInput = now - g_lastInputMs;
   in.usbExported = exporting;
-  in.exclusiveScreenOpen = g_screenManager.exclusiveScreenOpen() || g_toneSession.running();
+  // Self care sounds through the night: a session would stop it and restart.
+  in.exclusiveScreenOpen =
+      g_screenManager.exclusiveScreenOpen() || g_toneSession.running() || g_toneOutput.selfCareSounding();
   in.playing = g_playback.state() == drehklang::playback::PlaybackState::Playing;
   in.charging = g_batteryMonitor.isCharging();
   in.batteryPercent = static_cast<uint8_t>(g_batteryMonitor.percent());
@@ -1239,7 +1244,14 @@ void loop() {
   }
 #endif
   tickPodcasts(now, displayOn);
-  g_selfCareClips.pump();
+  // A meditation's next line loads ahead; when nothing sounds, its PSRAM
+  // goes back.
+  if (g_toneOutput.selfCareSounding()) {
+    g_selfCareClips.pump();
+  } else {
+    g_selfCareClips.release();
+  }
+  g_screenManager.tickSelfCare(now, displayOn);
   g_toneSession.tick(now);
   // Locking silences a tone: the lock screen shows no Stop button, and a
   // pocket is no place for a 1 kHz sine.

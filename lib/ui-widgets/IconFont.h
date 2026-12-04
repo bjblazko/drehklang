@@ -55,6 +55,7 @@ LV_FONT_DECLARE(drehklang_icon_font_48);
 #define DREHKLANG_ICON_MIC "\xEE\x80\xA9"             // U+E029
 // The Podcasts tile (podcasts design), at 28 and 48 px like the other tiles.
 #define DREHKLANG_ICON_PODCASTS "\xEF\x81\x88"        // U+F048
+#define DREHKLANG_ICON_SELF_CARE "\xEE\xA9\xB8"       // U+EA78 self_improvement
 // A recording's five-seconds-back button ("replay_5"), ADR 0032.
 #define DREHKLANG_ICON_REPLAY_5 "\xEE\x81\x9B"  // U+E05B
 // Settings > Screen rotation's screen ("screen_rotation"), like light_mode on
