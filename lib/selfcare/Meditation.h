@@ -69,6 +69,9 @@ class MeditationPlayer {
   const int16_t *pcm_ = nullptr;
   size_t frames_ = 0;
   float position_ = 0;  // in the current clip, in its own samples
+  // The bowls' block, here rather than on the stack: the device renders
+  // on a task with 4 KB of it.
+  std::vector<float> work_;
 };
 
 }  // namespace drehklang::selfcare

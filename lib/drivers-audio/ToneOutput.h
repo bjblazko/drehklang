@@ -6,6 +6,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <optional>
 
 #include "BlipPlayer.h"
 #include "ChipVoices.h"
@@ -13,6 +15,7 @@
 #include "GeneratorControl.h"
 #include "Oscillator.h"
 #include "SampleSource.h"
+#include "Session.h"
 #include "ToneGenerator.h"
 
 namespace drehklang::drivers {
@@ -61,6 +64,24 @@ class ToneOutput : public games::BlipPlayer,
   // tone generator's scope. Main loop only.
   size_t readRecent(int16_t *dst, size_t maxSamples) override;
 
+  // Self care (docs/superpowers/specs/2026-12-04-self-care-design.md):
+  // the session renders on this task at selfcare::kSampleRate. Main loop
+  // only; each call claims the DAC (music must be paused first).
+  void startSelfCareSounds(const selfcare::SoundsChoice &choice);
+  void startSelfCareMeditation(std::unique_ptr<selfcare::MeditationPlayer> player,
+                               std::optional<selfcare::SoundsChoice> after);
+  void setSelfCareLevels(float noise, float scape);
+  void stopSelfCare();
+  // Something of Self care is audible, or fading.
+  bool selfCareSounding() const { return selfCareActive_; }
+  selfcare::Session::Phase selfCarePhase();
+  float selfCareRemainingSeconds();
+#ifdef DREHKLANG_SELFCARE_DEBUG
+  uint32_t selfCareAvgUs() const { return scChunks_ ? scTotalUs_ / scChunks_ : 0; }
+  uint32_t selfCareWorstUs() const { return scWorstUs_; }
+  void resetSelfCareStats() { scTotalUs_ = scChunks_ = scWorstUs_ = 0; }
+#endif
+
   // playback::DacOwner -- the player wants the DAC back.
   void releaseDac() override;
 
@@ -78,6 +99,8 @@ class ToneOutput : public games::BlipPlayer,
   bool writeChunk(uint32_t rate);
   int16_t nextBlipSample(uint32_t rate);
   bool feedBluetoothSilence();
+  bool writeSelfCareChunk();
+  selfcare::Session &session();
   [[noreturn]] void taskLoop();
   static void taskTrampoline(void *self);
 
@@ -95,6 +118,14 @@ class ToneOutput : public games::BlipPlayer,
   // touched only by the task.
   signal::GeneratorControl control_;
   signal::Oscillator oscillator_;
+  // Self care: the session (in PSRAM, made on first use) and the lock
+  // between its main-loop commands and this task's render.
+  std::unique_ptr<selfcare::Session> session_;
+  SemaphoreHandle_t selfCareMutex_ = nullptr;
+  volatile bool selfCareActive_ = false;
+#ifdef DREHKLANG_SELFCARE_DEBUG
+  volatile uint32_t scTotalUs_ = 0, scChunks_ = 0, scWorstUs_ = 0;
+#endif
   int16_t mono_[kChunkFrames] = {};
   int16_t chunk_[kChunkFrames * 2] = {};
 #ifdef DREHKLANG_GENERATOR_DEBUG

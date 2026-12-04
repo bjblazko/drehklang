@@ -1,3 +1,7 @@
+// Audio rendering: optimised for speed, not size (the firmware builds
+// with -Os; measured on the device, docs/adr/0036).
+#pragma GCC optimize("O2")
+
 #include "Session.h"
 
 #include <algorithm>

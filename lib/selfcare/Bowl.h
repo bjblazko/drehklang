@@ -32,9 +32,11 @@ class Bowl {
         tone.peak = kPartials[p][1];
         tone.length = lengthSeconds * kPartials[p][2];
         tone.decay = std::exp(-1.0f / (tone.length * 0.5f * kSampleRate));
+        tone.rise = std::pow(tone.peak / kSilent, 1.0f / (kStrike * kSampleRate));
       }
     }
     humDecay_ = std::exp(-1.0f / (lengthSeconds * 0.3f * kSampleRate));
+    humRise_ = std::pow(0.12f / kSilent, 1.0f / (1.5f * kSampleRate));
     end_ = static_cast<uint32_t>((lengthSeconds + kRoomSeconds) * kSampleRate);
   }
 
@@ -60,14 +62,16 @@ class Bowl {
   static constexpr float kSilent = 0.0001f;
 
   struct Tone {
-    float freq = 0, peak = 0, length = 0, decay = 1, phase = 0, amp = kSilent;
+    // rise: the strike's exponential ramp as a factor per sample -- a pow()
+    // per sample cost 7 ms of a 4 ms chunk on the device.
+    float freq = 0, peak = 0, length = 0, decay = 1, rise = 1, phase = 0, amp = kSilent;
     float next(float t) {
       if (t >= length) return 0;
       const float s = sine(phase) * amp;
       phase += freq / kSampleRate;
       if (phase >= 1) phase -= 1;
       if (t < kStrike) {
-        amp = kSilent * std::pow(peak / kSilent, t / kStrike);
+        amp *= rise;
       } else {
         amp *= decay;
       }
@@ -83,7 +87,7 @@ class Bowl {
     humPhase_ += kBase / 2 / kSampleRate;
     if (humPhase_ >= 1) humPhase_ -= 1;
     if (t < 1.5f) {
-      humAmp_ = kSilent * std::pow(0.12f / kSilent, t / 1.5f);
+      humAmp_ *= humRise_;
     } else {
       humAmp_ *= humDecay_;
     }
@@ -93,7 +97,7 @@ class Bowl {
   float length_, level_;
   Reverb room_;
   Tone tones_[8];
-  float humPhase_ = 0, humAmp_ = kSilent, humDecay_ = 1;
+  float humPhase_ = 0, humAmp_ = kSilent, humDecay_ = 1, humRise_ = 1;
   uint32_t t_ = 0, end_ = 0;
 };
 

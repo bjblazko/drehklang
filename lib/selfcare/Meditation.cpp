@@ -1,3 +1,7 @@
+// Audio rendering: optimised for speed, not size (the firmware builds
+// with -Os; measured on the device, docs/adr/0036).
+#pragma GCC optimize("O2")
+
 #include "Meditation.h"
 
 #include <algorithm>
@@ -29,10 +33,11 @@ MeditationPlayer::MeditationPlayer(const MeditationInfo &info, std::vector<float
   for (float s : plan_.starts) startAt_.push_back(static_cast<uint32_t>(s * kSampleRate));
   endBellAt_ = static_cast<uint32_t>(plan_.endBell * kSampleRate);
   totalSamples_ = static_cast<uint32_t>(plan_.total * kSampleRate);
+  work_.assign(256, 0.0f);
 }
 
 void MeditationPlayer::render(float *left, float *right, size_t frames) {
-  float bowlL[128], bowlR[128];
+  float *bowlL = work_.data(), *bowlR = work_.data() + 128;
   for (size_t done = 0; done < frames;) {
     const size_t n = std::min<size_t>(128, frames - done);
     for (size_t i = 0; i < n; ++i) left[done + i] = right[done + i] = 0;

@@ -1,6 +1,7 @@
 #include "ToneOutput.h"
 
 #include <Arduino.h>
+#include <esp_random.h>
 #include <freertos/task.h>
 
 #include <algorithm>
@@ -30,6 +31,7 @@ struct Lock {
 
 void ToneOutput::begin() {
   mutex_ = xSemaphoreCreateMutex();
+  selfCareMutex_ = xSemaphoreCreateMutex();
   xTaskCreatePinnedToCore(&ToneOutput::taskTrampoline, "tones", kTaskStackBytes,
                           this, kTaskPriority, nullptr, kAudioCore);
 }
@@ -81,8 +83,92 @@ void ToneOutput::claimDac(uint32_t rate) {
 }
 
 void ToneOutput::releaseDac() {
+  {
+    // The player took the DAC (music started): Self care ends at once.
+    Lock lock(selfCareMutex_);
+    if (selfCareActive_ && session_) session_->stop();
+    selfCareActive_ = false;
+  }
   Lock lock(mutex_);
   closeChannel();
+}
+
+// --- Self care ---
+
+selfcare::Session &ToneOutput::session() {
+  if (!session_) session_ = std::make_unique<selfcare::Session>(static_cast<uint32_t>(esp_random()));
+  return *session_;
+}
+
+void ToneOutput::startSelfCareSounds(const selfcare::SoundsChoice &choice) {
+  claimDac(selfcare::kSampleRate);
+  // Made outside the lock: it allocates and levels its rooms (~tens of ms).
+  auto fresh = std::make_unique<selfcare::Session>(static_cast<uint32_t>(esp_random()));
+  fresh->startSounds(choice);
+  Lock lock(selfCareMutex_);
+  session_ = std::move(fresh);
+  selfCareActive_ = true;
+}
+
+void ToneOutput::startSelfCareMeditation(std::unique_ptr<selfcare::MeditationPlayer> player,
+                                         std::optional<selfcare::SoundsChoice> after) {
+  claimDac(selfcare::kSampleRate);
+  auto fresh = std::make_unique<selfcare::Session>(static_cast<uint32_t>(esp_random()));
+  fresh->startMeditation(std::move(player), after);
+  Lock lock(selfCareMutex_);
+  session_ = std::move(fresh);
+  selfCareActive_ = true;
+}
+
+void ToneOutput::setSelfCareLevels(float noise, float scape) {
+  Lock lock(selfCareMutex_);
+  if (session_) session_->setLevels(noise, scape);
+}
+
+void ToneOutput::stopSelfCare() {
+  Lock lock(selfCareMutex_);
+  if (session_) session_->stop();
+}
+
+selfcare::Session::Phase ToneOutput::selfCarePhase() {
+  Lock lock(selfCareMutex_);
+  return session_ ? session_->phase() : selfcare::Session::Phase::Idle;
+}
+
+float ToneOutput::selfCareRemainingSeconds() {
+  Lock lock(selfCareMutex_);
+  return session_ ? session_->remainingSeconds() : 0;
+}
+
+// One chunk of the session; ends Self care when the session is over.
+bool ToneOutput::writeSelfCareChunk() {
+  {
+    Lock lock(selfCareMutex_);
+#ifdef DREHKLANG_SELFCARE_DEBUG
+    const uint32_t t0 = micros();
+#endif
+    session().render(chunk_, kChunkFrames);
+#ifdef DREHKLANG_SELFCARE_DEBUG
+    const uint32_t took = micros() - t0;
+    scTotalUs_ = scTotalUs_ + took;
+    scChunks_ = scChunks_ + 1;
+    if (took > scWorstUs_) scWorstUs_ = took;
+#endif
+    if (session_->phase() == selfcare::Session::Phase::Idle) selfCareActive_ = false;
+  }
+  auto &stage = audioOutputStage();
+  for (size_t i = 0; i < kChunkFrames * 2; ++i) {
+    chunk_[i] = playback::AudioGain::applyVolume(chunk_[i], stage.volumeStep(), stage.outputGain());
+  }
+  for (size_t i = 0; i < kChunkFrames; ++i) stage.noteMonoSample(chunk_[i * 2]);
+  constexpr uint32_t rate = selfcare::kSampleRate;
+  Lock lock(mutex_);
+  if (channel_ == nullptr || channelRate_ != rate) return false;
+  size_t written = 0;
+  if (i2s_channel_write(channel_, chunk_, sizeof(chunk_), &written, kWriteTimeout) != ESP_OK) return false;
+  // Bluetooth gets what the jack gets (ADR 0027).
+  if (auto *tap = bluetoothTap()) tap->pushStereo16(chunk_, kChunkFrames * 2, rate);
+  return true;
 }
 
 // 16-bit stereo, the PCM5100A's I2S pins from Esp32AudioI2SDriver.h. The
@@ -127,6 +213,10 @@ void ToneOutput::taskTrampoline(void *self) {
 
 void ToneOutput::taskLoop() {
   for (;;) {
+    if (selfCareActive_) {
+      if (!writeSelfCareChunk()) vTaskDelay(pdMS_TO_TICKS(kPollMs));
+      continue;
+    }
     // The generator keeps writing through its fade-out after stop(), so
     // the last thing the DAC hears is silence rather than a cut.
     const bool generating = control_.running() || !oscillator_.idle();

@@ -36,7 +36,11 @@ class Session {
   static constexpr float kTimerFadeSeconds = 60;  // sounds.js
   static constexpr float kStopSeconds = 0.5f;   // no click (ours)
 
-  explicit Session(uint32_t seed = 1) : seed_(seed) {}
+  explicit Session(uint32_t seed = 1) : seed_(seed) {
+    // Builds the sine table now, on the caller's (main loop's) time: on the
+    // audio task its first use cost ~1 ms of one chunk.
+    (void)sine(0);
+  }
 
   void startMeditation(std::unique_ptr<MeditationPlayer> player, std::optional<SoundsChoice> after);
   void startSounds(const SoundsChoice &choice);

@@ -1,3 +1,7 @@
+// Audio rendering: optimised for speed, not size (the firmware builds
+// with -Os; measured on the device, docs/adr/0036).
+#pragma GCC optimize("O2")
+
 #include "Soundscapes.h"
 
 #include <algorithm>
@@ -18,7 +22,9 @@ constexpr float kSilent = 0.0001f;  // where kanso's exponential ramps start and
 float seconds(float s) { return s * kSampleRate; }
 float cents(float c) { return std::pow(2.0f, c / 1200.0f); }
 
-enum class Wave : uint8_t { Sine, Triangle, Saw, Noise };
+// Key: lofi's electric piano, a sine plus a triangle at a quarter of its
+// level -- kanso plays them as two notes with one pitch and one envelope.
+enum class Wave : uint8_t { Sine, Triangle, Saw, Noise, Key };
 
 // A note as kanso schedules it: starts after a delay, rises exponentially
 // from silence to `level` in `attack`, falls exponentially back to silence
@@ -67,6 +73,7 @@ float wave(Wave w, float phase, float dt, Random &random) {
     case Wave::Triangle: return 4 * std::fabs(phase - 0.5f) - 1;
     case Wave::Saw: return 2 * phase - 1 - polyBlep(phase, dt);
     case Wave::Noise: return random.bipolar();
+    case Wave::Key: return sine(phase) + 0.25f * (4 * std::fabs(phase - 0.5f) - 1);
   }
   return 0;
 }
@@ -78,7 +85,7 @@ float play(Note &n, Random &random, float detune = 1) {
     --n.delay;
     return 0;
   }
-  const float dt = n.freq * detune / kSampleRate;
+  const float dt = n.freq * detune * (1.0f / kSampleRate);
   float s = wave(n.wave, n.phase, dt, random);
   n.phase += dt;
   if (n.phase >= 1) n.phase -= 1;
@@ -100,13 +107,44 @@ float play(Note &n, Random &random, float detune = 1) {
   return s;
 }
 
+// Notes and the list of the sounding ones, so a sample costs only what
+// sounds (Lofi keeps ~50 of 96 slots busy; scanning all of them every
+// sample was most of its time on the device).
 template <size_t N>
-Note &freeNote(std::array<Note, N> &pool) {
-  for (auto &n : pool) {
-    if (!n.active) return n;
+class NotePool {
+ public:
+  Note &add() {
+    for (size_t i = 0; i < N; ++i) {
+      if (!notes_[i].active && !listed_[i]) {
+        listed_[i] = true;
+        live_[count_++] = static_cast<uint8_t>(i);
+        return notes_[i];
+      }
+    }
+    return notes_[live_[0]];  // Full (never seen with these sizes): the first gives way.
   }
-  return pool[0];  // Full: the oldest-placed slot gives way (never seen with these pool sizes).
-}
+
+  // Calls each(note) for every listed note; drops the ones that ended.
+  template <typename Each>
+  void forEach(Each each) {
+    for (size_t i = 0; i < count_;) {
+      Note &n = notes_[live_[i]];
+      each(n);
+      if (!n.active) {
+        listed_[live_[i]] = false;
+        live_[i] = live_[--count_];
+      } else {
+        ++i;
+      }
+    }
+  }
+
+ private:
+  std::array<Note, N> notes_;
+  std::array<uint8_t, N> live_{};
+  std::array<bool, N> listed_{};
+  size_t count_ = 0;
+};
 
 // A tone that runs until stopped, with a slowly moving gain.
 struct Drone {
@@ -134,7 +172,7 @@ class Chord : public Soundscape {
     for (int v = 0; v < 5; ++v) gain[v] = 0.05f + 0.04f * lfo_[v].advance(frames);
     for (size_t i = 0; i < frames; ++i) {
       if (chimeClock_.tick(random_)) {
-        start(freeNote(chimes_), Wave::Sine, kChimes[random_.next() % 5], 0, 0.06f, 0.05f, 6);
+        start(chimes_.add(), Wave::Sine, kChimes[random_.next() % 5], 0, 0.06f, 0.05f, 6);
       }
       float chord = 0;
       for (int v = 0; v < 5; ++v) {
@@ -145,7 +183,7 @@ class Chord : public Soundscape {
       }
       chord = tone_.process(chord);
       float chime = 0;
-      for (auto &n : chimes_) chime += play(n, random_);
+      chimes_.forEach([&](Note &n) { chime += play(n, random_); });
       float wetL, wetR;
       room_.process(chord + chime, wetL, wetR);
       left[i] = chord + wetL;
@@ -159,7 +197,7 @@ class Chord : public Soundscape {
   Biquad tone_;
   Drone voices_[5];
   Lfo lfo_[5];
-  std::array<Note, 2> chimes_;
+  NotePool<2> chimes_;
   RandomInterval chimeClock_;
 };
 
@@ -252,7 +290,7 @@ class MusicBox : public Soundscape {
     for (size_t i = 0; i < frames; ++i) {
       if (untilNext_-- == 0) untilNext_ = static_cast<uint32_t>(seconds(step()));
       float s = 0;
-      for (auto &n : notes_) s += play(n, random_);
+      notes_.forEach([&](Note &n) { s += play(n, random_); });
       float wetL, wetR;
       room_.process(s, wetL, wetR);
       left[i] = (wetL + 0.5f * s) * kTrim;
@@ -271,15 +309,15 @@ class MusicBox : public Soundscape {
     note_ = std::clamp(note_ + kSteps[static_cast<int>(random_.uniform() * 6)], 0, 7);
     const float level = 0.05f + random_.uniform() * 0.03f;
     // A bright tine over a soft fundamental.
-    start(freeNote(notes_), Wave::Sine, kBox[note_], 0, level, 0.005f, 3);
-    start(freeNote(notes_), Wave::Sine, kBox[note_] * 4, 0, level * 0.25f, 0.005f, 0.4f);
+    start(notes_.add(), Wave::Sine, kBox[note_], 0, level, 0.005f, 3);
+    start(notes_.add(), Wave::Sine, kBox[note_] * 4, 0, level * 0.25f, 0.005f, 0.4f);
     left_ -= 1;
     return left_ == 0 ? 4 + random_.uniform() * 5 : 0.55f + random_.uniform() * 0.35f;
   }
 
   Random random_;
   Reverb room_;
-  std::array<Note, 16> notes_;
+  NotePool<16> notes_;
   int note_ = 3, left_ = 0;
   uint32_t untilNext_;
 };
@@ -303,9 +341,7 @@ class Lofi : public Soundscape {
         untilBar_ = static_cast<uint32_t>(seconds(4 * kBeat)) - 1;
       }
       float bus[3] = {0, 0, 0};
-      for (auto &n : notes_) {
-        if (n.active) bus[n.bus] += play(n, random_, n.tape ? tape : 1);
-      }
+      notes_.forEach([&](Note &n) { bus[n.bus] += play(n, random_, n.tape ? tape : 1); });
       const float keys = soft_.process(bus[kKeys] * (1 + 0.25f * tremolo_.next()));
       // Vinyl: a faint hiss and a sparse click (kanso: 0.0004 a sample at 48 kHz).
       float crackle = random_.bipolar() * 0.004f;
@@ -322,24 +358,22 @@ class Lofi : public Soundscape {
 
   void keys(const float *freqs, float at, float level) {
     for (int i = 0; i < 4; ++i) {
-      for (const auto &[w, share] : {std::pair{Wave::Sine, 1.0f}, std::pair{Wave::Triangle, 0.25f}}) {
-        Note &n = freeNote(notes_);
-        start(n, w, freqs[i], at + i * 0.025f, level * share, 0.012f, kBeat * 3.6f, kKeys);
-        n.tape = true;
-      }
+      Note &n = notes_.add();
+      start(n, Wave::Key, freqs[i], at + i * 0.025f, level, 0.012f, kBeat * 3.6f, kKeys);
+      n.tape = true;
     }
   }
   void bass(float freq, float at, float length) {
-    start(freeNote(notes_), Wave::Triangle, freq, at, 0.22f, 0.012f, length, kLow);
+    start(notes_.add(), Wave::Triangle, freq, at, 0.22f, 0.012f, length, kLow);
   }
   void kick(float at, float level) {
-    Note &n = freeNote(notes_);
+    Note &n = notes_.add();
     start(n, Wave::Sine, 110, at, level, 0.012f, 0.35f, kDrums);
     n.sweepLeft = static_cast<uint32_t>(seconds(0.18f));
     n.sweep = std::pow(42.0f / 110, 1.0f / n.sweepLeft);
   }
   void hiss(float at, float level, float length, Biquad::Type type, float freq) {
-    Note &n = freeNote(notes_);
+    Note &n = notes_.add();
     start(n, Wave::Noise, 0, at, level, 0.012f, length, kDrums);
     n.filtered = true;
     n.filter.set(type, freq, type == Biquad::Type::Bandpass ? 1.0f : kWebAudioQ);
@@ -371,7 +405,7 @@ class Lofi : public Soundscape {
   Random random_;
   Lfo tape_, tremolo_;
   Biquad soft_, low_, dull_;
-  std::array<Note, 96> notes_;
+  NotePool<96> notes_;
   int chord_ = 0;
   uint32_t untilBar_;
 };

@@ -27,6 +27,8 @@
 #include "Esp32AudioI2SDriver.h"
 #include "TaskLoad.h"
 #include "ToneOutput.h"
+#include "SelfCareClips.h"
+#include "Catalogue.h"
 #include "ToneSession.h"
 #include "GestureRecognizer.h"
 #include "GpioEncoderDriver.h"
@@ -253,6 +255,8 @@ drehklang::playback::DacArbiter g_dac;
 drehklang::drivers::Esp32AudioI2SDriver g_audioDriver(g_dac);
 // A game's blips (ADR 0022) and the tone generator's voice (ADR 0024).
 drehklang::drivers::ToneOutput g_toneOutput(g_dac);
+// A meditation's spoken lines, loaded ahead on the main loop (Self care).
+drehklang::drivers::SelfCareClips g_selfCareClips;
 // The dictaphone (ADR 0032): two more owners of I2S0.
 drehklang::drivers::SdWavWriter g_wavWriter;
 drehklang::drivers::MicRecorder g_micRecorder(g_dac, g_wavWriter);
@@ -670,6 +674,54 @@ void pollSerialCommands() {
                           (edges[i].state & 0x80) ? 'B' : 'A');
           }
           Serial.printf("[enc] %u edges\n", static_cast<unsigned>(n));
+#endif
+#ifdef DREHKLANG_SELFCARE_DEBUG
+        } else if (strncmp(buf, "SELFCARE ", 9) == 0) {
+          // SELFCARE <noise 0-3> <scape 0-4> <noise %> <scape %>; levels 0 0 stop.
+          int n = 0, sc = 0, nl = 0, sl = 0;
+          if (sscanf(buf + 9, "%d %d %d %d", &n, &sc, &nl, &sl) == 4) {
+            if (nl == 0 && sl == 0) {
+              g_toneOutput.stopSelfCare();
+            } else {
+              if (g_playback.state() == drehklang::playback::PlaybackState::Playing) {
+                g_playback.togglePlayPause(millis());
+              }
+              drehklang::selfcare::SoundsChoice c;
+              c.noise = static_cast<drehklang::selfcare::NoiseKind>(n);
+              c.scape = static_cast<drehklang::selfcare::SoundscapeKind>(sc);
+              c.noiseLevel = nl / 100.0f;
+              c.scapeLevel = sl / 100.0f;
+              c.timerMinutes = 0;
+              g_toneOutput.startSelfCareSounds(c);
+              g_toneOutput.resetSelfCareStats();
+            }
+          }
+        } else if (sscanf(buf, "SELFCAREMED %d", &x) == 1) {
+          // A meditation from the card, Lyra, German; its index in meditations.txt.
+          fs::File f = SD_MMC.open("/SelfCare/meditations.txt");
+          std::string text;
+          while (f && f.available()) text += static_cast<char>(f.read());
+          drehklang::selfcare::Catalogue cat;
+          if (drehklang::selfcare::parseCatalogue(text, cat) && x >= 0 &&
+              x < static_cast<int>(cat.meditations.size()) &&
+              g_selfCareClips.prepare(cat.meditations[x], "lyra", 0)) {
+            if (g_playback.state() == drehklang::playback::PlaybackState::Playing) {
+              g_playback.togglePlayPause(millis());
+            }
+            g_toneOutput.startSelfCareMeditation(std::make_unique<drehklang::selfcare::MeditationPlayer>(
+                                                     cat.meditations[x], g_selfCareClips.seconds(), g_selfCareClips),
+                                                 std::nullopt);
+            Serial.printf("[selfcare] meditation %s, %u lines\n", cat.meditations[x].id.c_str(),
+                          static_cast<unsigned>(cat.meditations[x].pauses.size()));
+          } else {
+            Serial.println("[selfcare] no such meditation on the card");
+          }
+        } else if (strcmp(buf, "SELFCARESTAT") == 0) {
+          Serial.printf("[selfcare] phase %d, left %.0f s, render avg %u us, worst %u us (chunk %u us), internal %u\n",
+                        static_cast<int>(g_toneOutput.selfCarePhase()), g_toneOutput.selfCareRemainingSeconds(),
+                        g_toneOutput.selfCareAvgUs(), g_toneOutput.selfCareWorstUs(),
+                        static_cast<unsigned>(128u * 1000000u / drehklang::selfcare::kSampleRate),
+                        heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 #endif
         } else if (sscanf(buf, "KNOB %d", &x) == 1) {
           g_injectedDetents += x;
@@ -1182,6 +1234,7 @@ void loop() {
   }
 #endif
   tickPodcasts(now, displayOn);
+  g_selfCareClips.pump();
   g_toneSession.tick(now);
   // Locking silences a tone: the lock screen shows no Stop button, and a
   // pocket is no place for a 1 kHz sine.
