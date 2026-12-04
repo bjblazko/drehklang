@@ -107,4 +107,22 @@ class Lfo {
   float phase_ = 0;
 };
 
+// Something that happens now and then: first after `first` seconds, then
+// every `min`-`max` seconds at random (the chord's chimes). tick() once a
+// sample; true when it is due.
+class RandomInterval {
+ public:
+  RandomInterval(float first, float min, float max)
+      : left_(static_cast<uint32_t>(first * kSampleRate)), min_(min), max_(max) {}
+  bool tick(Random &random) {
+    if (left_-- > 0) return false;
+    left_ = static_cast<uint32_t>(random.between(min_, max_) * kSampleRate) - 1;
+    return true;
+  }
+
+ private:
+  uint32_t left_;
+  float min_, max_;
+};
+
 }  // namespace drehklang::selfcare
