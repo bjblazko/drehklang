@@ -987,14 +987,15 @@ void ScreenManager::renderTouchCalibration() {
   };
 
   if (shownCalibrationPhase_ == CalibrationPhase::Verifying) {
-    // The new calibration is already live: tapping Keep proves it works.
-    // If it doesn't, Keep can't be hit and the ring runs out.
-    addLabel("Touch calibrated", &drehklang_text_font_20, theme::ink(), -84);
-    makeIconButton(screen_, "Keep", 96, 96, LV_ALIGN_CENTER, 0, 0,
+    // The new calibration is already live: tapping the button proves it
+    // works. If it doesn't, the button can't be hit and the ring runs out.
+    // Say which one the button keeps -- "Keep" alone read as "keep the old".
+    addLabel("New calibration on", &drehklang_text_font_20, theme::ink(), -84);
+    makeIconButton(screen_, "Use new", 96, 96, LV_ALIGN_CENTER, 0, 0,
                    &ScreenManager::onCalibrationKeepClicked, this,
                    ButtonRole::Primary, &drehklang_text_font_20);
-    addLabel("Reverts unless kept", &drehklang_text_font_14, theme::structure(),
-             84);
+    addLabel("Otherwise the old one returns", &drehklang_text_font_14,
+             theme::structure(), 84);
     ui_widgets::EdgeArcConfig arcConfig;
     arcConfig.startAngle = 135;
     arcConfig.endAngle = 45;

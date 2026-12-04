@@ -228,8 +228,10 @@ backlight. Every screen, the lock screen included, uses `surface`.
   a grey Cancel beside a red Delete — red because it needs attention, and
   the only coloured control while the question shows (ADR 0032).
 - **A setting that can break touch** is never kept unconfirmed: apply it
-  live, ask for a tap on a Primary "Keep" with a countdown ring, revert on
-  timeout, and let the knob cancel (Touch calibration, ADR 0010).
+  live, ask for a tap on a Primary button that names what it keeps ("Use
+  new", not a bare "Keep", which reads as "keep the old") with a countdown
+  ring, revert on timeout, and let the knob cancel (Touch calibration,
+  ADR 0010).
 
 ## 4. Hardware Constraints That Drive Every Screen
 
