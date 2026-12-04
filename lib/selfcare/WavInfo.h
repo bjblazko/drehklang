@@ -40,7 +40,10 @@ inline bool parseWavHeader(const uint8_t *h, size_t size, WavInfo &out) {
       out.dataBytes = length;
       return true;
     }
-    at += 8 + length + (length & 1);
+    // A length past what was read ends the walk (a corrupt one would wrap
+    // the sum back onto this very chunk, for ever).
+    if (length > size - at - 8) return false;
+    at += 8 + static_cast<size_t>(length) + (length & 1);
   }
   return false;
 }

@@ -51,7 +51,7 @@ void SelfCareClips::pump() {
   if (paths_.empty()) return;
   const int playing = playing_.load(std::memory_order_acquire);
   const int next = playing + 1;
-  if (next < 0 || next >= static_cast<int>(paths_.size())) return;
+  if (next < 0 || next >= static_cast<int>(paths_.size()) || next == failed_) return;
   for (auto &slot : slots_) {
     if (slot.line.load(std::memory_order_acquire) == next) return;
   }
@@ -59,7 +59,9 @@ void SelfCareClips::pump() {
   for (auto &slot : slots_) {
     const int line = slot.line.load(std::memory_order_acquire);
     if (line < playing) {
-      load(slot, static_cast<size_t>(next));
+      // A cut file or a pulled card: that line stays silent, and the card
+      // is not asked again on every pass of the loop.
+      if (!load(slot, static_cast<size_t>(next))) failed_ = next;
       return;
     }
   }
@@ -67,6 +69,7 @@ void SelfCareClips::pump() {
 
 void SelfCareClips::release() {
   playing_.store(-1, std::memory_order_release);
+  failed_ = -1;
   for (auto &slot : slots_) {
     slot.line.store(-1, std::memory_order_release);
     std::vector<int16_t>().swap(slot.pcm);

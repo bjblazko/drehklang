@@ -44,6 +44,7 @@ class SelfCareClips : public selfcare::ClipSource {
   std::vector<float> seconds_;
   Slot slots_[3];
   std::atomic<int> playing_{-1};  // the line the audio task took last
+  int failed_ = -1;               // a line that would not load: not tried again
 };
 
 }  // namespace drehklang::drivers

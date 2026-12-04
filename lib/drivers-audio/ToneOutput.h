@@ -4,6 +4,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -72,8 +73,12 @@ class ToneOutput : public games::BlipPlayer,
                                std::optional<selfcare::SoundsChoice> after);
   void setSelfCareLevels(float noise, float scape);
   void stopSelfCare();
+  // Ends it at once, no fade: before a new meditation's clips replace the
+  // old ones (the task must be done reading them), or when something else
+  // takes the output.
+  void endSelfCareNow();
   // Something of Self care is audible, or fading.
-  bool selfCareSounding() const { return selfCareActive_; }
+  bool selfCareSounding() const { return selfCareActive_.load(); }
   selfcare::Session::Phase selfCarePhase();
   float selfCareRemainingSeconds();
 #ifdef DREHKLANG_SELFCARE_DEBUG
@@ -103,7 +108,6 @@ class ToneOutput : public games::BlipPlayer,
   int16_t nextBlipSample(uint32_t rate);
   bool feedBluetoothSilence();
   bool writeSelfCareChunk();
-  selfcare::Session &session();
   [[noreturn]] void taskLoop();
   static void taskTrampoline(void *self);
 
@@ -125,7 +129,7 @@ class ToneOutput : public games::BlipPlayer,
   // between its main-loop commands and this task's render.
   std::unique_ptr<selfcare::Session> session_;
   SemaphoreHandle_t selfCareMutex_ = nullptr;
-  volatile bool selfCareActive_ = false;
+  std::atomic<bool> selfCareActive_{false};
 #ifdef DREHKLANG_SELFCARE_DEBUG
   volatile uint32_t scTotalUs_ = 0, scChunks_ = 0, scWorstUs_ = 0, scWritten_ = 0, scRefused_ = 0;
   volatile int16_t scPeak_ = 0;

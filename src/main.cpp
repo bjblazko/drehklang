@@ -706,6 +706,7 @@ void pollSerialCommands() {
           std::string text;
           while (f && f.available()) text += static_cast<char>(f.read());
           drehklang::selfcare::Catalogue cat;
+          g_toneOutput.endSelfCareNow();  // its clips are about to be replaced
           if (drehklang::selfcare::parseCatalogue(text, cat) && x >= 0 &&
               x < static_cast<int>(cat.meditations.size()) &&
               g_selfCareClips.prepare(cat.meditations[x], "lyra", 0)) {

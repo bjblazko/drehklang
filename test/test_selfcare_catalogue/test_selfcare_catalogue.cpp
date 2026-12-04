@@ -103,6 +103,17 @@ void test_wav_refuses_what_it_cannot_play() {
   TEST_ASSERT_FALSE(parseWavHeader(reinterpret_cast<const uint8_t *>("RIFX"), 4, info));
 }
 
+void test_wav_with_a_corrupt_chunk_length_ends() {
+  // fmt, then a chunk claiming 0xFFFFFFF8 bytes: on a 32-bit size_t the
+  // walk used to wrap back to the same chunk for ever.
+  std::string h = wavHeader(24000, 1, 0, false).substr(0, 36);
+  h += "JUNK";
+  put32(h, 0xFFFFFFF8u);
+  h += std::string(64, 'x');
+  WavInfo info;
+  TEST_ASSERT_FALSE(parseWavHeader(reinterpret_cast<const uint8_t *>(h.data()), h.size(), info));
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_parses_voices_meditations_and_lines);
@@ -111,5 +122,6 @@ int main(int, char **) {
   RUN_TEST(test_clip_path);
   RUN_TEST(test_wav_data_found_after_list_chunk);
   RUN_TEST(test_wav_refuses_what_it_cannot_play);
+  RUN_TEST(test_wav_with_a_corrupt_chunk_length_ends);
   return UNITY_END();
 }

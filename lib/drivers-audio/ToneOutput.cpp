@@ -75,6 +75,9 @@ size_t ToneOutput::readRecent(int16_t *dst, size_t maxSamples) {
 }
 
 void ToneOutput::claimDac(uint32_t rate) {
+  // A blip or the tone generator at its own rate: Self care cannot sound
+  // beside it (its writes would be refused for ever), so it ends.
+  if (rate != selfcare::kSampleRate && selfCareActive_) endSelfCareNow();
   dac_.claim(*this);
   Lock lock(mutex_);
   if (channel_ != nullptr && channelRate_ == rate) return;
@@ -84,9 +87,10 @@ void ToneOutput::claimDac(uint32_t rate) {
 
 void ToneOutput::releaseDac() {
   {
-    // The player took the DAC (music started): Self care ends at once.
+    // The player took the DAC (music started): Self care ends at once --
+    // to Idle, not a fade nobody renders (the player would show Stopping).
     Lock lock(selfCareMutex_);
-    if (selfCareActive_ && session_) session_->stop();
+    session_.reset();
     selfCareActive_ = false;
   }
   Lock lock(mutex_);
@@ -94,11 +98,6 @@ void ToneOutput::releaseDac() {
 }
 
 // --- Self care ---
-
-selfcare::Session &ToneOutput::session() {
-  if (!session_) session_ = std::make_unique<selfcare::Session>(static_cast<uint32_t>(esp_random()));
-  return *session_;
-}
 
 void ToneOutput::startSelfCareSounds(const selfcare::SoundsChoice &choice) {
   claimDac(selfcare::kSampleRate);
@@ -118,6 +117,12 @@ void ToneOutput::startSelfCareMeditation(std::unique_ptr<selfcare::MeditationPla
   Lock lock(selfCareMutex_);
   session_ = std::move(fresh);
   selfCareActive_ = true;
+}
+
+void ToneOutput::endSelfCareNow() {
+  Lock lock(selfCareMutex_);
+  session_.reset();
+  selfCareActive_ = false;
 }
 
 void ToneOutput::setSelfCareLevels(float noise, float scape) {
@@ -144,10 +149,13 @@ float ToneOutput::selfCareRemainingSeconds() {
 bool ToneOutput::writeSelfCareChunk() {
   {
     Lock lock(selfCareMutex_);
+    // Ended between the loop's look and this lock: nothing to render, and
+    // its clips may be on their way out.
+    if (!selfCareActive_ || !session_) return false;
 #ifdef DREHKLANG_SELFCARE_DEBUG
     const uint32_t t0 = micros();
 #endif
-    session().render(chunk_, kChunkFrames);
+    session_->render(chunk_, kChunkFrames);
 #ifdef DREHKLANG_SELFCARE_DEBUG
     const uint32_t took = micros() - t0;
     scTotalUs_ = scTotalUs_ + took;

@@ -283,6 +283,9 @@ void ScreenManager::startSelfCareMeditation(int index, bool withSounds) {
   const auto &m = selfCareCatalogue_.meditations[index];
   const auto &voices = selfCareCatalogue_.voices;
   const std::string voice = s.voice() < static_cast<int>(voices.size()) ? voices[s.voice()].id : "lyra";
+  // A meditation still playing reads the clips prepare() replaces: it ends
+  // first, under the output's lock.
+  selfCareOutput_->endSelfCareNow();
   if (!selfCareClips_->prepare(m, voice, s.language())) {
     refuse("This meditation is not\non the card", kScAnchor);
     return;
