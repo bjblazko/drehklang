@@ -87,8 +87,18 @@ void PodcastSessionRunner::start(bool displayWasDark) {
   cancel_.store(false);
   progress_ = podcast::SyncProgress{};
   state_.store(State::Running);
-  xTaskCreatePinnedToCoreWithCaps(&PodcastSessionRunner::taskEntry, "podcast", kTaskStackBytes, this, 1,
-                                  nullptr, 1, MALLOC_CAP_SPIRAM);
+  if (xTaskCreatePinnedToCoreWithCaps(&PodcastSessionRunner::taskEntry, "podcast", kTaskStackBytes, this, 1,
+                                      nullptr, 1, MALLOC_CAP_SPIRAM) != pdPASS) {
+    // No task, no session: end it the way Stop does, or the progress view
+    // would wait for ever. The main loop then restarts as after any session.
+    podcast::SyncProgress stopped;
+    stopped.phase = podcast::SyncProgress::Phase::Cancelled;
+    report(stopped);
+    record_ = podcast::SessionRecord{};
+    record_.displayWasDark = displayWasDark;
+    record_.outcome = podcast::SessionOutcome::Cancelled;
+    state_.store(State::Finished);
+  }
 }
 
 void PodcastSessionRunner::taskEntry(void *self) {
