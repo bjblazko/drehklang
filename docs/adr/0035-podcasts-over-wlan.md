@@ -86,10 +86,11 @@ restart. Rebuilding the core with WLAN and TLS in PSRAM
   asserted on the device). The main loop persists the session's results
   before the restart (`PodcastSessionRunner::persistResults()`).
 - Web radio stays out: it needs WLAN while playing.
-- Open: playing a podcast MP3 leaves ~1 KB of the loop task's stack
-  (a music track ~4.2 KB); the extra 3.5 KB are spent inside
-  `Esp32AudioI2SDriver::playFileAt()`, not in podcast code. Probably any
-  MP3 with a large ID3 tag; not yet chased.
+- Playing a podcast MP3 left ~1 KB of the loop task's stack. The cause
+  was not podcasts: `Mp3Duration::readSeconds()` kept its 4 KB sync
+  buffer on the stack, and it runs on the loop whenever any MP3 opens.
+  On the heap now; with an episode playing 4048 bytes stay free
+  (2026-12-04).
 
 ## Implementation status
 

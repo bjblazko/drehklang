@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstring>
+#include <vector>
 
 namespace drehklang::library {
 
@@ -59,7 +60,11 @@ bool parseHeader(const uint8_t *h, FrameInfo &info) {
 
 uint32_t Mp3Duration::readSeconds(RawFile &file) {
   size_t start = audioStart(file);
-  std::array<uint8_t, kMaxSyncSearch + kFrameWindow> buf{};
+  // On the heap, not the stack: this runs on the main loop whenever an MP3
+  // opens, and 4 KB there left the loop ~1 KB of stack while a podcast
+  // played (ADR 0035). Above heap_caps_malloc_extmem_enable's threshold, so
+  // it lands in PSRAM.
+  std::vector<uint8_t> buf(kMaxSyncSearch + kFrameWindow);
   if (!file.seek(start)) return 0;
   size_t got = file.read(buf.data(), buf.size());
   if (got < kFrameWindow) return 0;
