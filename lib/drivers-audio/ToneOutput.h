@@ -80,6 +80,9 @@ class ToneOutput : public games::BlipPlayer,
   uint32_t selfCareAvgUs() const { return scChunks_ ? scTotalUs_ / scChunks_ : 0; }
   uint32_t selfCareWorstUs() const { return scWorstUs_; }
   void resetSelfCareStats() { scTotalUs_ = scChunks_ = scWorstUs_ = 0; }
+  uint32_t selfCareWritten() const { return scWritten_; }
+  uint32_t selfCareRefused() const { return scRefused_; }
+  int16_t selfCarePeak() const { return scPeak_; }
 #endif
 
   // playback::DacOwner -- the player wants the DAC back.
@@ -124,7 +127,8 @@ class ToneOutput : public games::BlipPlayer,
   SemaphoreHandle_t selfCareMutex_ = nullptr;
   volatile bool selfCareActive_ = false;
 #ifdef DREHKLANG_SELFCARE_DEBUG
-  volatile uint32_t scTotalUs_ = 0, scChunks_ = 0, scWorstUs_ = 0;
+  volatile uint32_t scTotalUs_ = 0, scChunks_ = 0, scWorstUs_ = 0, scWritten_ = 0, scRefused_ = 0;
+  volatile int16_t scPeak_ = 0;
 #endif
   int16_t mono_[kChunkFrames] = {};
   int16_t chunk_[kChunkFrames * 2] = {};

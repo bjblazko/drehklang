@@ -28,6 +28,7 @@
 #include "TaskLoad.h"
 #include "ToneOutput.h"
 #include "SelfCareClips.h"
+#include "AudioOutputStage.h"
 #include "Catalogue.h"
 #include "ToneSession.h"
 #include "GestureRecognizer.h"
@@ -722,6 +723,10 @@ void pollSerialCommands() {
                         g_toneOutput.selfCareAvgUs(), g_toneOutput.selfCareWorstUs(),
                         static_cast<unsigned>(128u * 1000000u / drehklang::selfcare::kSampleRate),
                         heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+          Serial.printf("[selfcare] volume step %u, output gain %u, last peak %d, written %u, refused %u\n",
+                        drehklang::drivers::audioOutputStage().volumeStep(),
+                        drehklang::drivers::audioOutputStage().outputGain(), g_toneOutput.selfCarePeak(),
+                        g_toneOutput.selfCareWritten(), g_toneOutput.selfCareRefused());
 #endif
         } else if (sscanf(buf, "KNOB %d", &x) == 1) {
           g_injectedDetents += x;

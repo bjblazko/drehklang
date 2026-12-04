@@ -162,10 +162,23 @@ bool ToneOutput::writeSelfCareChunk() {
   }
   for (size_t i = 0; i < kChunkFrames; ++i) stage.noteMonoSample(chunk_[i * 2]);
   constexpr uint32_t rate = selfcare::kSampleRate;
+#ifdef DREHKLANG_SELFCARE_DEBUG
+  int16_t peak = 0;
+  for (size_t i = 0; i < kChunkFrames * 2; ++i) peak = std::max<int16_t>(peak, static_cast<int16_t>(std::abs(chunk_[i])));
+  scPeak_ = peak;
+#endif
   Lock lock(mutex_);
-  if (channel_ == nullptr || channelRate_ != rate) return false;
+  if (channel_ == nullptr || channelRate_ != rate) {
+#ifdef DREHKLANG_SELFCARE_DEBUG
+    scRefused_ = scRefused_ + 1;
+#endif
+    return false;
+  }
   size_t written = 0;
   if (i2s_channel_write(channel_, chunk_, sizeof(chunk_), &written, kWriteTimeout) != ESP_OK) return false;
+#ifdef DREHKLANG_SELFCARE_DEBUG
+  scWritten_ = scWritten_ + 1;
+#endif
   // Bluetooth gets what the jack gets (ADR 0027).
   if (auto *tap = bluetoothTap()) tap->pushStereo16(chunk_, kChunkFrames * 2, rate);
   return true;
