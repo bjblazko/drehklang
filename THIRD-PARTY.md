@@ -20,6 +20,7 @@ three in step).
 | [JPEGDEC](https://github.com/bitbank2/JPEGDEC) 1.8.4 | Album cover decoding (baseline and progressive JPEG) | Apache-2.0 | Copyright 2020 BitBank Software, Inc. |
 | [Arduino-ESP32](https://github.com/espressif/arduino-esp32) 3.3.12 | Arduino core, TinyUSB, SD_MMC | LGPL-2.1-or-later | |
 | [ESP-IDF](https://github.com/espressif/esp-idf) 5.5.5 (bundled with the core) | FreeRTOS, FatFs, drivers | Apache-2.0 | |
+| [Hüpattl! Kanso](https://github.com/bjblazko/kanso) 0.18.0 | Self care's sounds, singing bowl and meditation timing, ported to C++ in `lib/selfcare/` from `web/static/js/` (soundscape, pads, lofi, synth, gong, meditation-plan); its meditations' spoken clips are copied to the card by `scripts/selfcare/`, not shipped | Apache-2.0 | Copyright 2026 The Hüpattl! Kanso Authors |
 | [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 3.6.6, bundled with ESP-IDF | HTTPS for podcast feeds and episodes | Apache-2.0 | |
 | [Mozilla CA certificates](https://wiki.mozilla.org/CA), bundled with ESP-IDF (`esp_crt_bundle`) | The root certificates podcast servers are checked against | MPL-2.0 | |
 | Bluedroid, bundled with ESP-IDF | Bluetooth stack and SBC encoder of the ESP32-U4WDH firmware (`bt/`) | Apache-2.0 | |
@@ -31,6 +32,7 @@ three in step).
 | [Font Awesome 5 Free](https://fontawesome.com) (bundled by LVGL as `scripts/built_in_font/FontAwesome5-Solid+Brands+Regular.woff`) | The `LV_SYMBOL_*` icon glyphs embedded in `lib/ui-widgets/TextFont*.c` (same codepoint range as LVGL's own built-in Montserrat fonts) | CC-BY-4.0 (icons) / OFL-1.1 (font) | Font Awesome by Fonticons, Inc. |
 | [Unity](https://github.com/ThrowTheSwitch/Unity) | Host-side unit tests only (not shipped) | MIT | |
 | [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) | Renders the VU meter art in `scripts/vu-art/` at build time only (not shipped) | MIT | |
+| [FFmpeg](https://ffmpeg.org) | Converts kanso's meditation clips to WAV in `scripts/selfcare/` (and films in `scripts/convert-video.sh`); a tool on the computer only (not shipped) | LGPL-2.1-or-later / GPL-2.0-or-later | |
 
 The Bluetooth firmware links Espressif's binary-only Bluetooth controller
 and radio libraries (`libbtdm_app`, `libbtbb`, `libphy`, `libcoexist`, part

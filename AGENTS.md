@@ -552,6 +552,13 @@ so a log or a screenshot always names the source it came from.
   write disables the cache PSRAM hangs off and asserts
   (`esp_task_stack_is_sane_cache_disabled`); the podcast session crashed
   in a loop that way (2026-11-30). Hand the write to the main loop.
+- **Self care renders on the tone output's task** (ADR 0036): keep a
+  soundscape under half a chunk (2 ms of 4 at 32 kHz, measured with
+  `-DDREHKLANG_SELFCARE_DEBUG` and `SELFCARESTAT`; `SELFCARE n s nl sl`
+  plays sounds, `SELFCAREMED i` a meditation from the card). The firmware
+  builds -Os: the `lib/selfcare` .cpp files ask for -O2, and no `pow()`
+  or `sin()` per sample (a bowl's strike took 7 ms that way). That task
+  has 4 KB of stack: work buffers go on the heap.
 - **Driving podcasts without a hand on it:** `POD` (session state,
   internal free), `PODNOW` (a session now). Every fresh boot (also after a
   flash) starts a session after 30 s idle when `wifi.txt` or stored

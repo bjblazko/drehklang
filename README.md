@@ -85,6 +85,9 @@ screens.
 - Podcasts: subscribe in a file on the card, new episodes load by
   themselves over WLAN (see [Podcasts](#podcasts)). Everything else
   stays offline.
+- Self care, for falling asleep: guided meditations and sleep sounds —
+  noise and five soundscapes, each at its own level, endless or on a
+  timer that fades out (see [Self care](#self-care)).
 - Haptic feedback: a tick on every tap, a double click when something
   can't be done, a soft bump on lock and unlock, and hits and crashes in
   the games. Settings > Haptic feedback.
@@ -358,6 +361,30 @@ redirect), with the device's address and `Drehklang/<version>` as its
 name. The clock comes from those servers' answers, so there is no time
 server. Nothing else, and nothing at any other time.
 
+### Self care
+
+Self care plays guided meditations and sleep sounds from the sibling
+project kanso. The sounds are made on the device: white, pink or brown
+noise, or waves, under a chord with chimes, a deep drone, spheres, a
+music box or lofi. Each of the two layers has its own level; tap a level
+on the player and turn the knob. The timer (endless, or 15–90 minutes)
+fades out over its last minute. Under Sounds, "First" plays a meditation
+alone before the sounds fade in.
+
+The meditations are kanso's spoken lines, copied to the card once:
+
+```
+scripts/selfcare/import-from-kanso.sh <kanso dir> <card mount>
+```
+
+That writes `/SelfCare/meditations.txt` and every line as a WAV (about
+115 MB for both voices and languages; needs `ffmpeg`). Voice (Lyra or
+Orion) and language (Deutsch or English) are set in Self care. The
+sounds need nothing on the card.
+
+While Self care plays, no podcast update starts and the USB drive stays
+off. It plays over the jack and Bluetooth headphones alike.
+
 ### Films
 
 **Video is a toy, and will stay one.** It came out of "can this board
@@ -527,6 +554,7 @@ Each collection is its own top-level folder, laid out
 /Videos/         films, converted first (see below)
 /Recordings/     the dictaphone's recordings (written by the device)
 /Podcasts/       feeds.txt and/or *.opml; episodes (written by the device)
+/SelfCare/       kanso's meditations, copied by scripts/selfcare/ (Self care)
 /wifi.txt        your WLAN, read once, then deleted (see Podcasts)
 /drehklang/        indexes and cached covers (written by the device)
 ```

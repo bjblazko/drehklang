@@ -49,6 +49,8 @@ inline constexpr Credit kCredits[] = {
      "github.com/espressif/esp-idf", nullptr, nullptr},
     {"Bluedroid", "", "Bluetooth and SBC on the second chip, inside ESP-IDF", "Apache-2.0",
      "github.com/espressif/esp-idf", nullptr, nullptr},
+    {"Hüpattl! Kanso", "0.18.0", "Self care's sounds, bowl and meditation timing, ported",
+     "Apache-2.0", "github.com/bjblazko/kanso", "Copyright 2026 The Hüpattl! Kanso Authors", nullptr},
     {"Mbed TLS", "3.6.6", "HTTPS for podcasts, inside ESP-IDF", "Apache-2.0",
      "github.com/Mbed-TLS/mbedtls", nullptr, nullptr},
     {"Mozilla CA certificates", "", "Checks podcast servers' certificates, inside ESP-IDF",

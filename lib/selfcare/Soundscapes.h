@@ -1,5 +1,9 @@
 #pragma once
 
+// Ported from Hüpattl! Kanso (github.com/bjblazko/kanso, Apache-2.0,
+// Copyright 2026 The Hüpattl! Kanso Authors), web/static/js/soundscape.js, pads.js, lofi.js, synth.js:
+// rewritten in C++ for the device; see THIRD-PARTY.md.
+
 // The soundscape layer of Sounds: kanso's five (web/static/js/pads.js,
 // soundscape.js, lofi.js) -- the chord with chimes, a deep drone, spheres,
 // a music box, and lofi with bass -- with kanso's pitches, envelopes, slow

@@ -1,5 +1,9 @@
 #pragma once
 
+// Ported from Hüpattl! Kanso (github.com/bjblazko/kanso, Apache-2.0,
+// Copyright 2026 The Hüpattl! Kanso Authors), web/static/js/soundscape.js (noise):
+// rewritten in C++ for the device; see THIRD-PARTY.md.
+
 // The noise layer of Sounds -- kanso's soundscape.js noise(): white, pink
 // (Paul Kellet's economy filter), brown, and waves (brown noise swelling
 // and ebbing every twelve seconds). Left and right are independent.

@@ -1,5 +1,9 @@
 #pragma once
 
+// Ported from Hüpattl! Kanso (github.com/bjblazko/kanso, Apache-2.0,
+// Copyright 2026 The Hüpattl! Kanso Authors), web/static/js/meditation-plan.js, meditation.js, meditation-clips.js:
+// rewritten in C++ for the device; see THIRD-PARTY.md.
+
 // A guided meditation as kanso plays it (meditation.js, meditation-plan.js):
 // the bowl, then every spoken line with its pause, the pauses stretched so
 // the whole fills the meditation's minutes, and a closing bowl unless the

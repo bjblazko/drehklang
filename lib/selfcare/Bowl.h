@@ -1,5 +1,9 @@
 #pragma once
 
+// Ported from Hüpattl! Kanso (github.com/bjblazko/kanso, Apache-2.0,
+// Copyright 2026 The Hüpattl! Kanso Authors), web/static/js/gong.js (bowl):
+// rewritten in C++ for the device; see THIRD-PARTY.md.
+
 // The deep singing bowl that opens and closes a meditation -- kanso's
 // gong.js bowl(): partials over G2 (98 Hz), each two tones a little apart
 // so they beat slowly; a soft strike, a long natural decay and a gentle
