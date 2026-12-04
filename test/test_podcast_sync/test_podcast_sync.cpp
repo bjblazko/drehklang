@@ -279,6 +279,20 @@ void test_unsubscribed_feed_only_expires() {
   TEST_ASSERT_TRUE(w.files.exists(kNewestPath));
 }
 
+void test_reading_a_large_feed_reports_its_bytes() {
+  World w;
+  std::string big = feedXml(5);
+  big.insert(big.find("<item>"), "<description>" + std::string(300 * 1024, 'x') + "</description>");
+  w.fetcher.resources[kFeedUrl] = Resource{big, "\"v1\""};
+  PodcastSync sync(w.files, w.fetcher);
+  std::vector<uint64_t> feedBytes;
+  sync.run({kFeedUrl}, 1793613600, w.cancel, [&](const SyncProgress &p) {
+    if (p.phase == SyncProgress::Phase::Feeds) feedBytes.push_back(p.bytes);
+  });
+  TEST_ASSERT_TRUE(feedBytes.size() >= 4);
+  TEST_ASSERT_TRUE(feedBytes.back() >= 256 * 1024);
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_new_feed_loads_its_newest_episode);
@@ -290,5 +304,6 @@ int main(int, char **) {
   RUN_TEST(test_failed_feed_is_counted_and_others_go_on);
   RUN_TEST(test_played_episode_is_deleted_after_five_days);
   RUN_TEST(test_unsubscribed_feed_only_expires);
+  RUN_TEST(test_reading_a_large_feed_reports_its_bytes);
   return UNITY_END();
 }

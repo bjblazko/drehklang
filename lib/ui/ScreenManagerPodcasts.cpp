@@ -182,7 +182,8 @@ void ScreenManager::applyPodcastProgress(uint32_t nowMs) {
   lv_label_set_text(podcastStatus_, phaseText(p.phase));
   const std::string detail = p.episode.empty() ? p.podcast : p.podcast + "\n" + p.episode;
   setClampedText(podcastDetail_, detail.c_str(), 3);
-  if (p.phase != Phase::Downloading || p.episode.empty()) {
+  const bool loadingFeed = p.phase == Phase::Feeds && p.bytes > 0;
+  if (!loadingFeed && (p.phase != Phase::Downloading || p.episode.empty())) {
     lv_label_set_text(podcastPercent_, "");
     return;
   }

@@ -85,7 +85,10 @@ SyncProgress PodcastSync::run(const std::vector<std::string> &feedUrls, int64_t 
 void PodcastSync::refreshFeed(PodcastState &state) {
   progress_.podcast = state.title.empty() ? state.feedUrl : state.title;
   progress_.episode.clear();
+  progress_.bytes = 0;
+  progress_.total = 0;
   tell(SyncProgress::Phase::Feeds);
+  uint64_t lastReport = 0;
 
   std::map<std::string, std::string> headers;
   if (!state.etag.empty()) headers["If-None-Match"] = state.etag;
@@ -99,9 +102,15 @@ void PodcastSync::refreshFeed(PodcastState &state) {
         if (now_ == 0 && r.dateUnix != 0) now_ = r.dateUnix;
         return r.status == 200;
       },
-      [&parser](const uint8_t *data, size_t len) {
+      [&](const uint8_t *data, size_t len) {
         parser.feed(reinterpret_cast<const char *>(data), len);
-        return true;
+        // Some feeds carry every episode ever (megabytes): show it moving.
+        progress_.bytes += len;
+        if (progress_.bytes - lastReport >= kReportEveryBytes) {
+          lastReport = progress_.bytes;
+          tell(SyncProgress::Phase::Feeds);
+        }
+        return !cancel_->load();
       },
       *cancel_);
   parser.finish();
