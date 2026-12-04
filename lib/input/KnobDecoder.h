@@ -35,8 +35,25 @@ class KnobDecoder {
   void setSteady(bool steady) { steady_ = steady; }
   bool steady() const { return steady_; }
 
+  // Which pin's interrupt fired. A trailing touch can be over before the
+  // pins are read (the state reads rest again), so the pin is what tells
+  // it from the leading contact bouncing.
+  enum class Pin : uint8_t { A, B };
+
   // One pin change; returns the step it completes: +1 clockwise, -1, or 0.
-  DREHKLANG_KNOB_INLINE int edge(uint8_t state, uint32_t micros) {
+  DREHKLANG_KNOB_INLINE int edge(Pin pin, uint8_t state, uint32_t micros) {
+    if (steady_ && released_ != Contact::None) {
+      const bool otherPin = (released_ == Contact::A) == (pin == Pin::B);
+      if (micros - releasedAt_ > kTrailMicros) {
+        released_ = Contact::None;
+      } else if (otherPin) {
+        const Contact led = released_;
+        released_ = Contact::None;
+        pending_ = Contact::None;
+        return count(led, micros);
+      }
+      // The leading contact bouncing as it opens: keep waiting.
+    }
     if (state == kRest) {
       const Contact led = pending_;
       pending_ = Contact::None;
@@ -48,10 +65,11 @@ class KnobDecoder {
     }
     const Contact closing = state == kAClosed ? Contact::A : state == kBClosed ? Contact::B : Contact::None;
     if (closing == Contact::None) return 0;  // 00: never seen; ambiguous.
-    if (released_ != Contact::None) {
-      const Contact led = released_;
-      released_ = Contact::None;
-      if (closing != led && micros - releasedAt_ <= kTrailMicros) return count(led, micros);
+    // The leading contact opened in the same instant the other closed.
+    if (steady_ && pending_ != Contact::None && closing != pending_) {
+      const Contact led = pending_;
+      pending_ = Contact::None;
+      return count(led, micros);
     }
     const bool settled = !counted_ || micros - lastCountMicros_ >= kRefractoryMicros;
     if (pending_ == Contact::None && settled) pending_ = closing;

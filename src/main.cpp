@@ -665,8 +665,9 @@ void pollSerialCommands() {
               drehklang::drivers::GpioEncoderDriver::kRawLogSize];
           const size_t n = g_encoder.drainRawLog(edges, drehklang::drivers::GpioEncoderDriver::kRawLogSize);
           for (size_t i = 0; i < n; ++i) {
-            Serial.printf("[enc] %lu %u%u pos %d\n", static_cast<unsigned long>(edges[i].micros),
-                          (edges[i].state >> 1) & 1, edges[i].state & 1, edges[i].position);
+            Serial.printf("[enc] %lu %u%u pos %d pin %c\n", static_cast<unsigned long>(edges[i].micros),
+                          (edges[i].state >> 1) & 1, edges[i].state & 1, edges[i].position,
+                          (edges[i].state & 0x80) ? 'B' : 'A');
           }
           Serial.printf("[enc] %u edges\n", static_cast<unsigned>(n));
 #endif

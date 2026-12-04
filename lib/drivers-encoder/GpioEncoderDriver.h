@@ -69,8 +69,9 @@ class GpioEncoderDriver : public input::EncoderDriver {
   // ESP-IDF 5 gives each IRAM_ATTR its own section, so marking both
   // declaration and definition conflicts.
   uint8_t readState() const;
-  void handleInterrupt();
-  static void isr();
+  void handleInterrupt(input::KnobDecoder::Pin pin);
+  static void isrA();
+  static void isrB();
 
   uint8_t pinA_;
   uint8_t pinB_;
