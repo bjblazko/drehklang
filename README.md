@@ -355,8 +355,8 @@ Older goes back from the latest).
 What leaves the device while it loads: requests to the podcasts' own
 servers and to wherever their episode links lead (often an analytics
 redirect), with the device's address and `Drehklang/<version>` as its
-name; and a time request to `pool.ntp.org`. Nothing else, and nothing at
-any other time.
+name. The clock comes from those servers' answers, so there is no time
+server. Nothing else, and nothing at any other time.
 
 ### Films
 

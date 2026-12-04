@@ -14,8 +14,10 @@ class WlanLink {
   // Moves mbedTLS to PSRAM (the prebuilt core allocates it internally,
   // where it does not fit), starts the network stack and joins `creds`.
   bool connect(const podcast::WifiCredentials &creds, uint32_t timeoutMs = 15000);
-  // Unix time from NTP, or 0 when none arrived within the timeout.
-  int64_t syncTime(uint32_t timeoutMs = 8000);
+  // Sets the system clock -- from a feed server's Date header; there is no
+  // NTP, so nothing leaves the device for the time -- and it holds across
+  // the session's restart. 0 (unknown) leaves it alone.
+  static void setClock(int64_t unixSeconds);
   void off();
 };
 

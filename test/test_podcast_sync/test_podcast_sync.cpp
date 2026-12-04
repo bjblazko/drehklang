@@ -57,6 +57,7 @@ struct Resource {
   std::string body;
   std::string etag;
   bool supportsRange = true;
+  int64_t dateUnix = 0;  // The server's Date header; 0: none sent.
 };
 
 class FakeFetcher : public Fetcher {
@@ -85,6 +86,7 @@ class FakeFetcher : public Fetcher {
     }
     const Resource &res = it->second;
     result.etag = res.etag;
+    result.dateUnix = res.dateUnix;
     auto inm = headers.find("If-None-Match");
     if (inm != headers.end() && inm->second == res.etag) {
       result.status = 304;
@@ -293,6 +295,26 @@ void test_reading_a_large_feed_reports_its_bytes() {
   TEST_ASSERT_TRUE(feedBytes.back() >= 256 * 1024);
 }
 
+void test_clock_comes_from_the_feed_server() {
+  World w;
+  w.fetcher.resources[kFeedUrl].dateUnix = 1793613600;
+  PodcastSync sync(w.files, w.fetcher);
+  sync.run({kFeedUrl}, 0, w.cancel, [](const SyncProgress &) {});
+  TEST_ASSERT_EQUAL_INT64(1793613600, sync.nowUnix());
+}
+
+void test_without_any_clock_nothing_is_deleted() {
+  World w;
+  w.run();
+  PodcastState s = w.state();
+  markPlayed(s.episodes[0], 1793613600);
+  AtomicStateStore(w.files).save(stateFileName(kFeedUrl), s);
+  PodcastSync sync(w.files, w.fetcher);
+  sync.run({kFeedUrl}, 0, w.cancel, [](const SyncProgress &) {});
+  TEST_ASSERT_EQUAL_INT64(0, sync.nowUnix());
+  TEST_ASSERT_TRUE(w.files.exists(kNewestPath));
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_new_feed_loads_its_newest_episode);
@@ -305,5 +327,7 @@ int main(int, char **) {
   RUN_TEST(test_played_episode_is_deleted_after_five_days);
   RUN_TEST(test_unsubscribed_feed_only_expires);
   RUN_TEST(test_reading_a_large_feed_reports_its_bytes);
+  RUN_TEST(test_clock_comes_from_the_feed_server);
+  RUN_TEST(test_without_any_clock_nothing_is_deleted);
   return UNITY_END();
 }

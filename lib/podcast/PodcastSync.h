@@ -39,6 +39,9 @@ class PodcastSync {
   SyncProgress run(const std::vector<std::string> &feedUrls, int64_t nowUnix, std::atomic<bool> &cancel,
                    const std::function<void(const SyncProgress &)> &report);
 
+  // The time the session went by; 0 if nothing knew it.
+  int64_t nowUnix() const { return now_; }
+
  private:
   void refreshFeed(PodcastState &state);
   void download(const DownloadJob &job, std::vector<PodcastState> &states);

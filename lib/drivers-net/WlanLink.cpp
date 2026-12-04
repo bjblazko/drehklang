@@ -6,6 +6,7 @@
 #include <mbedtls/platform.h>
 
 #include <ctime>
+#include <sys/time.h>
 
 namespace drehklang::drivers {
 
@@ -34,12 +35,10 @@ bool WlanLink::connect(const podcast::WifiCredentials &creds, uint32_t timeoutMs
   return WiFi.status() == WL_CONNECTED;
 }
 
-int64_t WlanLink::syncTime(uint32_t timeoutMs) {
-  configTime(0, 0, "pool.ntp.org");
-  const uint32_t start = millis();
-  while (time(nullptr) < kPlausibleTime && millis() - start < timeoutMs) delay(100);
-  const time_t now = time(nullptr);
-  return now < kPlausibleTime ? 0 : static_cast<int64_t>(now);
+void WlanLink::setClock(int64_t unixSeconds) {
+  if (unixSeconds < kPlausibleTime) return;
+  timeval tv{static_cast<time_t>(unixSeconds), 0};
+  settimeofday(&tv, nullptr);
 }
 
 void WlanLink::off() {

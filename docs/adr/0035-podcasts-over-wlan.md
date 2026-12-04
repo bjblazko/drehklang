@@ -55,7 +55,9 @@ restart. Rebuilding the core with WLAN and TLS in PSRAM
    ones per feed and session, plus anything the user queued from the
    feed's list. "Newer" is measured against the newest date the feed had
    before, so no clock is needed. Played episodes are deleted 5 days
-   later (time from NTP, else a server's `Date`); unplayed ones never.
+   later (time from the feed servers' `Date` header only: no NTP, so
+   nothing leaves the device the user did not subscribe to; without a
+   Date nothing is deleted that session); unplayed ones never.
    At least 1 GB stays free on the card.
 5. **Power cuts:** an episode downloads into `<name>.part` and continues
    with `Range` next time; state files go `.tmp` → remove old → rename,

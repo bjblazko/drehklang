@@ -109,10 +109,12 @@ void PodcastSessionRunner::runSession() {
     // It worked: the file's credentials go into NVS (persistResults()),
     // and off the card.
     saveFileCredentials_ = fileCredentials_.has_value();
-    const int64_t now = wlan_.syncTime();
     reloadFeeds();
     podcast::PodcastSync sync(files_, fetch_);
-    result = sync.run(feeds_, now, cancel_, [this](const podcast::SyncProgress &p) { report(p); });
+    // The time comes from the feed servers' Date header, nothing else
+    // (ADR 0035): no extra request leaves the device for it.
+    result = sync.run(feeds_, 0, cancel_, [this](const podcast::SyncProgress &p) { report(p); });
+    drivers::WlanLink::setClock(sync.nowUnix());
     record.outcome = result.phase == podcast::SyncProgress::Phase::Cancelled ? podcast::SessionOutcome::Cancelled
                                                                               : podcast::SessionOutcome::Done;
     record.newEpisodes = result.newEpisodes;
