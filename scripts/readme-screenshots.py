@@ -12,6 +12,13 @@ Before running:
 - Now Playing's cover slot shows the spectrum (options panel > Spectrum):
   album covers are someone else's work and stay out of the README.
 - Music has at least one artist with one album.
+- Podcasts: Quarks Daily is subscribed and has an episode on the card --
+  only that public show appears, not the rest of the list (whose
+  subscriptions are the owner's business); its cover stays out like an
+  album's (the spectrum page instead).
+- Self care: kanso's meditations are on the card (scripts/selfcare/).
+- The "podcast_round" step starts a podcast update and stops it: the
+  device restarts afterwards, so run it alone (--only podcast_round).
 
 The tour plays music and a tone, so turn the volume down if headphones
 are on. Usage: readme-screenshots.py [--port /dev/cu.XXXX] [--only name ...]
@@ -41,7 +48,9 @@ KIND = {
     "Home": 0, "Settings": 1, "Artists": 3, "Albums": 4, "Tracks": 5,
     "NowPlaying": 7, "SleepTimer": 9, "Games": 18, "TableTennis": 19,
     "Gravity": 20, "ToneGenerator": 21, "Circuit": 29, "About": 24, "Bluetooth": 25,
-    "Equalizer": 28, "Dictaphone": 32,
+    "Equalizer": 28, "Dictaphone": 32, "PodcastSync": 36, "Podcasts": 37,
+    "PodcastShow": 39, "SelfCare": 40, "SelfCareMeditations": 41,
+    "SelfCareSounds": 42, "SelfCarePlayer": 43,
 }
 
 # Home's carousel, from its first entry (HOME selects that one).
@@ -87,6 +96,31 @@ class Device:
         self.knob(CAROUSEL[entry])
         self.tap(180, 160)
         self.expect(kind)
+
+    def open_by_kind(self, kind, tries=14):
+        """Turns Home's carousel until the entry that opens `kind` -- for
+        entries whose place depends on which others are hidden."""
+        for n in range(tries):
+            self.send("HOME", SETTLE_S)
+            if n:
+                self.knob(n)
+            self.tap(180, 160)
+            if self.where() == KIND[kind]:
+                return
+        raise RuntimeError(f"no carousel entry opens {kind}")
+
+    def tap_selected_row(self):
+        """Taps the list row the knob selected: found in a capture as the
+        dark (ink) band a selected row is drawn as."""
+        width, height, pixels = capture(self.ser)
+        dark_rows = []
+        for y in range(60, height - 60):
+            dark = sum(1 for x in range(80, 280, 10) if sum(_rgb565(pixels, width, x, y)) < 200)
+            if dark >= 15:
+                dark_rows.append(y)
+        if not dark_rows:
+            raise RuntimeError("no selected row on screen")
+        self.tap(180, (dark_rows[0] + dark_rows[-1]) // 2)
 
     def shot(self, name):
         width, height, pixels = capture(self.ser)
@@ -299,7 +333,70 @@ def about(dev):
     dev.shot("about")
 
 
-TOUR = (home, library, tones, dictaphone, sleep_timer, settings, games, about)
+def podcasts(dev):
+    """Quarks Daily's episodes and one playing -- no other subscription."""
+    dev.open_by_kind("Podcasts")
+    # Down the list to Quarks Daily (New and Update now come first).
+    for _ in range(2 + PODCAST_ROW):
+        dev.knob(1)
+    dev.tap_selected_row()
+    dev.expect("PodcastShow")
+    dev.shot("podcast-episodes")
+    dev.tap(180, 104)  # Its newest episode, the first row.
+    time.sleep(2)
+    dev.expect("NowPlaying")
+    for _ in range(4):  # To the spectrum: the show's cover stays out.
+        dev.send(SLOT_NEXT, SETTLE_S)
+    time.sleep(2)
+    dev.shot("podcast-now-playing")
+    dev.tap(180, 243)  # Pause: the tour leaves nothing playing.
+
+
+def podcast_round(dev):
+    """The update's progress while Quarks Daily (the first feed) loads;
+    stopped at once. The device restarts afterwards."""
+    dev.open_by_kind("Podcasts")
+    dev.tap(180, 144)  # Update now.
+    deadline = time.time() + 90
+    while time.time() < deadline:
+        dev.ser.reset_input_buffer()
+        dev.send("POD", 0.4)
+        line = dev.ser.read(400).decode(errors="replace")
+        if "phase 1 'Quarks Daily'" in line and " 0/0 " not in line:
+            time.sleep(1.5)
+            dev.shot("podcast-round")
+            dev.tap(180, 288)  # Stop.
+            return
+        time.sleep(0.5)
+    raise RuntimeError("the update never reached Quarks Daily")
+
+
+def self_care(dev):
+    dev.open_by_kind("SelfCare")
+    dev.shot("self-care")
+    dev.tap(180, 100)  # Meditations.
+    dev.expect("SelfCareMeditations")
+    dev.shot("self-care-meditations")
+    dev.open_by_kind("SelfCare")
+    dev.tap(180, 144)  # Sounds.
+    dev.expect("SelfCareSounds")
+    dev.shot("self-care-sounds")
+    dev.tap(180, 100)  # Start.
+    time.sleep(3)
+    dev.expect("SelfCarePlayer")
+    dev.knob(1)  # The volume ring shows while the knob turns ...
+    dev.knob(-1)  # ... and the tour leaves the volume as it was.
+    dev.shot("self-care-player")
+    dev.tap(180, 302)  # Stop.
+    time.sleep(1)
+
+
+TOUR = (home, library, tones, dictaphone, sleep_timer, settings, games, podcasts, self_care, about)
+# Steps only run on request (--only): they restart the device.
+ALONE = (podcast_round,)
+# Quarks Daily's place among the subscribed podcasts, sorted by title
+# (byte order: "Alles gesagt?" ... "Methodisch inkorrekt!", then Quarks).
+PODCAST_ROW = 7
 # Swipes inside Now Playing's cover slot (ADR 0028).
 SLOT_NEXT = "SWIPE 280 92 80 92"
 SLOT_BACK = "SWIPE 80 92 280 92"
@@ -327,8 +424,8 @@ def main():
         sys.exit("Could not find the board's serial port. Pass --port.")
     os.makedirs(OUT_DIR, exist_ok=True)
     dev = Device(port)
-    for step in TOUR:
-        if args.only and step.__name__ not in args.only:
+    for step in TOUR + ALONE:
+        if (args.only and step.__name__ not in args.only) or (not args.only and step in ALONE):
             continue
         print(step.__name__)
         run(step, dev)
