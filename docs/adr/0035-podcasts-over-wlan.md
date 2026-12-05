@@ -123,3 +123,14 @@ Bugs found on the device, in order:
 3. **A long-pressed row's value turned almost invisible**: the row is
    checkable, and its release flipped the checked state the selection
    colours depend on. Fix: re-apply the highlight after the release.
+4. **A round with twelve podcasts crashed at its very end** (2026-12-05,
+   core dump: `std::bad_alloc` in `PodcastSync::cleanUp`). To see whether
+   clean-up changed a podcast it encoded the whole state before and after;
+   c't uplink lists 676 episodes with long tracker URLs, and the encoding
+   grew to 322 KB at once, doubling. Fix: `expire()` says what changed,
+   `encodeState()` reserves its exact size, the screens' copy of the states
+   is freed before a round, and a `bad_alloc` ends the round ("ran out of
+   memory"), not the firmware. PSRAM free before a round: ~3.3 MB.
+5. **Tapping a queued episode took it off the queue** -- the user tapped
+   to play it, and the next round skipped it. A tap now queues and asks
+   "Load it now?"; a long press takes it off.

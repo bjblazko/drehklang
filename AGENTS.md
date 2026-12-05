@@ -559,6 +559,11 @@ so a log or a screenshot always names the source it came from.
   builds -Os: the `lib/selfcare` .cpp files ask for -O2, and no `pow()`
   or `sin()` per sample (a bowl's strike took 7 ms that way). That task
   has 4 KB of stack: work buffers go on the heap.
+- **A podcast's state grows with its feed's history** (676 episodes for
+  one feed, 2026-12-05): never build a whole state's encoding twice or let
+  a big vector double -- a round crashed with `bad_alloc` that way
+  (ADR 0035). `POD` shows free PSRAM; `PODSHOW <name>` a podcast's newest
+  episodes as stored.
 - **Driving podcasts without a hand on it:** `POD` (session state,
   internal free), `PODNOW` (a session now). Every fresh boot (also after a
   flash) starts a session after 30 s idle when `wifi.txt` or stored
