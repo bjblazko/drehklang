@@ -365,14 +365,25 @@ void ScreenManager::onPodcastRow(const Screen &screen, int itemId) {
     playEpisode(at);
     return;
   }
-  // Not on the card: ask for it, or take the request back. The next
-  // session loads it (podcasts design).
-  podcast::toggleRequested(e);
-  podcastLibrary_->save(at.podcast);
-  render();
-  if (e.state == podcast::EpisodeState::Requested) {
-    messages_.show("Loads with the next update", kPodMessageAnchor, millis());
+  // Not on the card: it is queued at once, and asked for now. A tap used
+  // to toggle the queue -- tapping a queued episode to play it took it off
+  // again, and the next update skipped it (user, 2026-12-05). Taking it
+  // off is a long press now.
+  if (e.state == podcast::EpisodeState::Listed) {
+    podcast::toggleRequested(e);
+    podcastLibrary_->save(at.podcast);
   }
+  render();
+  askQuestion("Load it now?", "Music stops while it loads.", "Now",
+              [this](bool now) {
+                if (!now) {
+                  messages_.show("Loads with the next update", kPodMessageAnchor, millis());
+                  return;
+                }
+                // Paused here, so the update does not ask a second time.
+                if (playback_.state() == playback::PlaybackState::Playing) playback_.togglePlayPause(millis());
+                if (podcastRunner_) podcastRunner_->requestNow();
+              });
 }
 
 // Plays from where the episode was left; a played one from its start.
@@ -411,19 +422,23 @@ void ScreenManager::onPodcastRowHeld(lv_event_t *e) {
   }
   const podcast::EpisodeLocation at = self->podcastRows_[ctx->itemId];
   podcast::Episode &episode = self->podcastLibrary_->episode(at);
+  const char *done = nullptr;
   if (episode.state == podcast::EpisodeState::Downloaded) {
     podcast::markPlayed(episode, podNowUnix());
+    done = "Marked as played";
   } else if (episode.state == podcast::EpisodeState::Played) {
     podcast::markUnplayed(episode);
+    done = "Marked as new";
   } else {
-    return;
+    // Not on the card: the long press queues it or takes it off.
+    podcast::toggleRequested(episode);
+    done = episode.state == podcast::EpisodeState::Requested ? "Queued" : "Not queued";
   }
   // Set before the release arrives: LVGL clicks a row after its long press.
   self->podcastRowHeld_ = true;
   self->podcastLibrary_->save(at.podcast);
   if (self->haptics_) self->haptics_->feel(haptics::Feel::Hit, millis());
-  self->messages_.show(episode.state == podcast::EpisodeState::Played ? "Marked as played" : "Marked as new",
-                       kPodMessageAnchor, millis());
+  self->messages_.show(done, kPodMessageAnchor, millis());
   // The row's value changes in place: rebuilding the list now would
   // delete the very row the finger is still on.
   lv_obj_t *row = lv_event_get_target(e);
