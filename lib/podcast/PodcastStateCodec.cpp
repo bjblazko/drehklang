@@ -46,7 +46,15 @@ bool readEpisode(ByteReader &r, Episode &e) {
 }  // namespace
 
 std::vector<uint8_t> encodeState(const PodcastState &s) {
+  // The exact size, reserved once: each string is a 4-byte length and its
+  // bytes; an episode's numbers take 37 bytes.
+  size_t size = 4 + 5 * 4 + s.feedUrl.size() + s.title.size() + s.imageUrl.size() + s.etag.size() +
+                s.lastModified.size() + 8 + 1 + 4;
+  for (const auto &e : s.episodes) {
+    size += 5 * 4 + e.guid.size() + e.title.size() + e.url.size() + e.filePath.size() + e.mimeType.size() + 37;
+  }
   ByteWriter w;
+  w.reserve(size);
   w.u8('D');
   w.u8('K');
   w.u8('P');

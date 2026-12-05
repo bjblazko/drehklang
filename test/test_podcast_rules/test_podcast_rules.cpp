@@ -194,6 +194,30 @@ void test_list_date_and_state_line() {
   TEST_ASSERT_EQUAL_STRING("played", episodeLine(e).c_str());
 }
 
+void test_expire_says_whether_it_changed_anything() {
+  PodcastState state = feed("Ruhig", 2);
+  bool changed = true;
+  expire(state, kBase, &changed);
+  TEST_ASSERT_FALSE(changed);  // nothing played: nothing to save
+  markPlayed(state.episodes[0], 0);
+  expire(state, kBase, &changed);
+  TEST_ASSERT_TRUE(changed);  // stamped
+  expire(state, kBase + 1, &changed);
+  TEST_ASSERT_FALSE(changed);
+  expire(state, kBase + 432001, &changed);
+  TEST_ASSERT_TRUE(changed);  // gone after five days
+}
+
+void test_new_lists_queued_episodes_too() {
+  std::vector<PodcastState> states{feed("A", 3, kBase)};
+  states[0].episodes[0].state = EpisodeState::Requested;
+  states[0].episodes[1].state = EpisodeState::Downloaded;
+  states[0].episodes[2].state = EpisodeState::Listed;
+  auto list = newEpisodes(states);
+  TEST_ASSERT_EQUAL(2, list.size());
+  TEST_ASSERT_TRUE(list[0].episode->state == EpisodeState::Requested);
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_first_seen_feed_brings_only_its_newest);
@@ -205,6 +229,8 @@ int main(int, char **) {
   RUN_TEST(test_expire_after_five_days);
   RUN_TEST(test_unknown_time_deletes_nothing);
   RUN_TEST(test_played_without_time_gets_stamped);
+  RUN_TEST(test_expire_says_whether_it_changed_anything);
+  RUN_TEST(test_new_lists_queued_episodes_too);
   RUN_TEST(test_unplayed_and_requested_toggles);
   RUN_TEST(test_new_episodes_across_feeds_newest_first);
   RUN_TEST(test_episode_path_is_fat_safe);

@@ -774,12 +774,31 @@ void pollSerialCommands() {
           // The podcast session at a glance (podcasts design).
           const auto p = g_podcastRunner.progress();
           Serial.printf("[pod] running %d finished %d phase %d '%s' '%s' %llu/%llu new %u failed %u "
-                        "full %d internal %u\n",
+                        "full %d internal %u psram %u largest %u\n",
                         g_podcastRunner.running(), g_podcastRunner.finished(),
                         static_cast<int>(p.phase), p.podcast.c_str(), p.episode.c_str(),
                         static_cast<unsigned long long>(p.bytes),
                         static_cast<unsigned long long>(p.total), p.newEpisodes, p.failedFeeds,
-                        p.cardFull, heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+                        p.cardFull, heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                        heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+                        heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
+        } else if (strncmp(buf, "PODSHOW ", 8) == 0 && !g_podcastRunner.running() &&
+                   !drehklang::drivers::UsbMscStorage::exporting()) {
+          // A podcast's newest episodes as stored: why one is not playable.
+          const std::string want = buf + 8;
+          for (const auto &st : g_podcastLibrary.states()) {
+            if (st.title.find(want) == std::string::npos) continue;
+            Serial.printf("[podshow] %s: %u episodes, newest seen %lld\n", st.title.c_str(),
+                          static_cast<unsigned>(st.episodes.size()), static_cast<long long>(st.newestSeenUnix));
+            for (size_t i = 0; i < st.episodes.size() && i < 6; ++i) {
+              const auto &e = st.episodes[i];
+              Serial.printf("[podshow] %lld state %d file '%s' len %llu '%s'\n",
+                            static_cast<long long>(e.publishedUnix), static_cast<int>(e.state),
+                            e.filePath.c_str(), static_cast<unsigned long long>(e.lengthBytes),
+                            e.title.substr(0, 60).c_str());
+            }
+            break;
+          }
         } else if (strcmp(buf, "WHERE") == 0) {
           // The screen on top, as navigation::ScreenKind's value -- what a
           // scripted tour checks after each step.
@@ -869,6 +888,9 @@ void beginPodcastSession(uint32_t now, bool displayWasDark) {
   g_resumeScheduler.saveNow(now);
   g_bookmarkKeeper.saveNow(now);
   if (g_playback.hasQueue()) g_episodeKeeper.tick(now, podcastPlaybackView(now));
+  // The screens' copy of every podcast's state goes: the session needs the
+  // PSRAM, and the restart after it reads the card afresh.
+  g_podcastLibrary.release();
   g_audioDriver.releaseDac();
   // Started by hand or answered: the progress is wanted on screen.
   if (!displayWasDark) g_idleTimer.noteActivity(now);

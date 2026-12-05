@@ -24,6 +24,10 @@ class ByteWriter {
     u32(static_cast<uint32_t>(s.size()));
     bytes_.insert(bytes_.end(), s.begin(), s.end());
   }
+  // Room for `n` bytes at once: a big record then never grows by doubling
+  // (twice its size, briefly, is what a podcast with a long history could
+  // not get on the device).
+  void reserve(size_t n) { bytes_.reserve(n); }
   std::vector<uint8_t> take() { return std::move(bytes_); }
 
  private:

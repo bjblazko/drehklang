@@ -30,6 +30,12 @@ class PodcastLibrary {
     return states_;
   }
   void invalidate() { loaded_ = false; }
+  // Gives the cached states' memory back -- before a session, which needs
+  // the PSRAM and ends in a restart anyway.
+  void release() {
+    std::vector<PodcastState>().swap(states_);
+    loaded_ = false;
+  }
 
   bool find(const std::string &filePath, EpisodeLocation &out) {
     if (filePath.empty()) return false;

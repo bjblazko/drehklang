@@ -163,6 +163,11 @@ void test_session_record_message() {
   TEST_ASSERT_EQUAL_STRING("No new episodes", sessionMessage(r).c_str());
   r.cardFull = true;
   TEST_ASSERT_EQUAL_STRING("SD card full", sessionMessage(r).c_str());
+  r.outcome = SessionOutcome::NoMemory;
+  TEST_ASSERT_EQUAL_STRING("Podcast update ran out of memory", sessionMessage(r).c_str());
+  SessionRecord back;
+  TEST_ASSERT_TRUE(decodeSessionRecord(encode(r)).has_value());
+  TEST_ASSERT_TRUE(decodeSessionRecord(encode(r))->outcome == SessionOutcome::NoMemory);
   r.outcome = SessionOutcome::NoNetwork;
   TEST_ASSERT_EQUAL_STRING("WLAN not reachable", sessionMessage(r).c_str());
   r.outcome = SessionOutcome::Cancelled;

@@ -196,9 +196,11 @@ void PodcastSync::download(const DownloadJob &job, std::vector<PodcastState> &st
 
 void PodcastSync::cleanUp(std::vector<PodcastState> &states) {
   for (auto &state : states) {
-    const std::vector<uint8_t> before = encodeState(state);
-    for (const auto &path : expire(state, now_)) files_.remove(path);
-    if (encodeState(state) != before) save(state);
+    // Not by encoding before and after: a feed with a thousand episodes is
+    // hundreds of KB at once, and that is what ran out (2026-12-05).
+    bool changed = false;
+    for (const auto &path : expire(state, now_, &changed)) files_.remove(path);
+    if (changed) save(state);
   }
 }
 

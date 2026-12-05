@@ -1,5 +1,7 @@
 #include "PodcastSessionRunner.h"
 
+#include <new>
+
 #include <freertos/idf_additions.h>
 
 #include "FeedList.h"
@@ -123,9 +125,19 @@ void PodcastSessionRunner::runSession() {
     podcast::PodcastSync sync(files_, fetch_);
     // The time comes from the feed servers' Date header, nothing else
     // (ADR 0035): no extra request leaves the device for it.
-    result = sync.run(feeds_, 0, cancel_, [this](const podcast::SyncProgress &p) { report(p); });
+    // A podcast with a long history is a lot of PSRAM; running short must
+    // end the session, not the firmware (crash 2026-12-05, AGENTS.md).
+    bool noMemory = false;
+    try {
+      result = sync.run(feeds_, 0, cancel_, [this](const podcast::SyncProgress &p) { report(p); });
+    } catch (const std::bad_alloc &) {
+      noMemory = true;
+      result.phase = podcast::SyncProgress::Phase::Cancelled;
+      report(result);
+    }
     drivers::WlanLink::setClock(sync.nowUnix());
-    record.outcome = result.phase == podcast::SyncProgress::Phase::Cancelled ? podcast::SessionOutcome::Cancelled
+    record.outcome = noMemory ? podcast::SessionOutcome::NoMemory
+                     : result.phase == podcast::SyncProgress::Phase::Cancelled ? podcast::SessionOutcome::Cancelled
                                                                               : podcast::SessionOutcome::Done;
     record.newEpisodes = result.newEpisodes;
     record.failedFeeds = result.failedFeeds;

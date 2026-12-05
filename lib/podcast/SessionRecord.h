@@ -10,7 +10,8 @@
 namespace drehklang::podcast {
 
 // Stored values: append-only.
-enum class SessionOutcome : uint8_t { Done = 0, NoNetwork = 1, Cancelled = 2 };
+// Stored: append only.
+enum class SessionOutcome : uint8_t { Done = 0, NoNetwork = 1, Cancelled = 2, NoMemory = 3 };
 
 // What a podcast session leaves for the boot after its restart: how it
 // went, and whether the display was dark (it stays dark then). Kept in NVS
@@ -40,7 +41,7 @@ inline std::optional<SessionRecord> decodeSessionRecord(const std::vector<uint8_
   if (r.u8() != 1) return std::nullopt;
   SessionRecord out;
   const uint8_t outcome = r.u8();
-  if (outcome > static_cast<uint8_t>(SessionOutcome::Cancelled)) return std::nullopt;
+  if (outcome > static_cast<uint8_t>(SessionOutcome::NoMemory)) return std::nullopt;
   out.outcome = static_cast<SessionOutcome>(outcome);
   const uint8_t flags = r.u8();
   out.displayWasDark = (flags & 1) != 0;
@@ -56,6 +57,7 @@ inline std::string sessionMessage(const SessionRecord &r) {
   switch (r.outcome) {
     case SessionOutcome::NoNetwork: return "WLAN not reachable";
     case SessionOutcome::Cancelled: return "Podcast update stopped";
+    case SessionOutcome::NoMemory: return "Podcast update ran out of memory";
     case SessionOutcome::Done: break;
   }
   if (r.cardFull) return "SD card full";

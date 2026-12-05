@@ -91,14 +91,17 @@ std::vector<DownloadJob> chooseDownloads(std::vector<PodcastState> &states) {
   return jobs;
 }
 
-std::vector<std::string> expire(PodcastState &state, int64_t nowUnix) {
+std::vector<std::string> expire(PodcastState &state, int64_t nowUnix, bool *changed) {
   std::vector<std::string> gone;
+  if (changed) *changed = false;
   if (nowUnix == 0) return gone;
   for (auto &episode : state.episodes) {
     if (episode.state != EpisodeState::Played) continue;
     if (episode.playedAtUnix == 0) {
       episode.playedAtUnix = nowUnix;
+      if (changed) *changed = true;
     } else if (nowUnix - episode.playedAtUnix > kKeepPlayedSeconds) {
+      if (changed) *changed = true;
       if (!episode.filePath.empty()) gone.push_back(episode.filePath);
       episode.state = EpisodeState::Listed;
       episode.filePath.clear();
@@ -170,7 +173,9 @@ std::vector<EpisodeRef> newEpisodes(const std::vector<PodcastState> &states) {
   std::vector<EpisodeRef> refs;
   for (const auto &state : states) {
     for (const auto &episode : state.episodes) {
-      if (episode.state == EpisodeState::Downloaded) refs.push_back(EpisodeRef{&state, &episode});
+      if (episode.state == EpisodeState::Downloaded || episode.state == EpisodeState::Requested) {
+        refs.push_back(EpisodeRef{&state, &episode});
+      }
     }
   }
   std::stable_sort(refs.begin(), refs.end(), [](const EpisodeRef &a, const EpisodeRef &b) {

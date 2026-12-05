@@ -37,7 +37,8 @@ std::vector<DownloadJob> chooseDownloads(std::vector<PodcastState> &states);
 // Episodes played more than kKeepPlayedSeconds ago go back to Listed;
 // returns their files for deletion. With nowUnix == 0 (clock unknown)
 // nothing happens; a Played episode without a time gets nowUnix.
-std::vector<std::string> expire(PodcastState &state, int64_t nowUnix);
+// `changed` (if given) says whether the state needs saving.
+std::vector<std::string> expire(PodcastState &state, int64_t nowUnix, bool *changed = nullptr);
 
 void markPlayed(Episode &episode, int64_t nowUnix);
 void markUnplayed(Episode &episode);
@@ -57,7 +58,8 @@ std::string listDate(int64_t unixSeconds);
 // "· queued", "· played".
 std::string episodeLine(const Episode &episode);
 
-// Every downloaded, unplayed episode of every podcast, newest first.
+// Every unplayed episode that is on the card or queued for it, of every
+// podcast, newest first -- a new episode shows here before it is loaded.
 std::vector<EpisodeRef> newEpisodes(const std::vector<PodcastState> &states);
 
 }  // namespace drehklang::podcast
