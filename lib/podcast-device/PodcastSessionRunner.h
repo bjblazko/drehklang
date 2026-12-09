@@ -39,9 +39,7 @@ class PodcastSessionRunner {
   void reloadFeeds();
 
   // What podcast::decide() needs from here.
-  void fillInputs(podcast::SessionInputs &in, uint32_t nowMs) const;
-  // The user said no: wait for the next slot.
-  void skipUntilNextSlot(uint32_t nowMs) { lastSessionMs_ = nowMs; }
+  void fillInputs(podcast::SessionInputs &in) const;
   // Settings > WLAN: the network's name ("" when none is known), and
   // forgetting it.
   std::string wifiName() const {
@@ -80,9 +78,6 @@ class PodcastSessionRunner {
   std::vector<std::string> feeds_;
   std::optional<podcast::WifiCredentials> fileCredentials_;
   std::optional<podcast::WifiCredentials> storedCredentials_;
-  uint32_t lastSessionMs_ = 0;
-  bool sessionSinceBoot_ = false;
-  bool lastFoundNoNetwork_ = false;
   bool displayWasDark_ = false;
   // Filled by the session task, written by persistResults().
   podcast::SessionRecord record_;

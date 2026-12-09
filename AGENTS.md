@@ -565,10 +565,9 @@ so a log or a screenshot always names the source it came from.
   (ADR 0035). `POD` shows free PSRAM; `PODSHOW <name>` a podcast's newest
   episodes as stored.
 - **Driving podcasts without a hand on it:** `POD` (session state,
-  internal free), `PODNOW` (a session now). Every fresh boot (also after a
-  flash) starts a session after 30 s idle when `wifi.txt` or stored
-  credentials exist -- flashing during one fails with "No serial data
-  received"; wait for its restart.
+  internal free), `PODNOW` (a session now). Sessions start only when asked
+  (ADR 0035): flashing during one fails with "No serial data received";
+  wait for its restart.
 
 ## Where things are documented (so you add to the right place)
 

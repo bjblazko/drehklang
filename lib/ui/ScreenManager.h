@@ -289,11 +289,14 @@ class ScreenManager : public input::KnobSink {
   // user wants it, plays the next one (PodcastContinue.h). True if one
   // started.
   bool continuePodcast(const std::string &finishedPath);
-  // A modal question before a session that would stop the music; `done`
-  // gets the answer. Nothing happens while one is already open.
-  void askPodcastSync(std::function<void(bool)> done);
-  // The same modal question for anything else: `yes` is the primary action.
-  void askQuestion(const char *question, const char *note, const char *yes, std::function<void(bool)> done);
+  // A modal question; `done` gets the answer, `yes` is the primary action.
+  // Nothing happens while one is already open. `longNote` makes room for a
+  // note of several lines.
+  void askQuestion(const char *question, const char *note, const char *yes, std::function<void(bool)> done,
+                   bool longNote = false);
+  // A podcast update, as the user asked for one -- the first time with a
+  // word on why it takes the device for a while.
+  void requestPodcastUpdate();
   bool podcastQuestionOpen() const { return podcastAsk_ != nullptr; }
   // Shows the running session's progress, with Stop.
   void openPodcastSync();

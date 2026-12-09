@@ -102,12 +102,8 @@ const char *phaseText(Phase phase) {
 
 // Stopping the music is the user's call: asked in words, Not now beside
 // the action, which is the one primary button.
-void ScreenManager::askPodcastSync(std::function<void(bool)> done) {
-  askQuestion("Load new podcast episodes?", "Music stops meanwhile.", "Load", std::move(done));
-}
-
 void ScreenManager::askQuestion(const char *questionText, const char *noteText, const char *yesText,
-                                std::function<void(bool)> done) {
+                                std::function<void(bool)> done, bool longNote) {
   if (podcastAsk_) return;
   podcastAskDone_ = std::move(done);
   podcastAsk_ = lv_obj_create(lv_layer_top());
@@ -119,19 +115,44 @@ void ScreenManager::askQuestion(const char *questionText, const char *noteText, 
   // Takes every tap, so nothing underneath reacts while it shows.
   lv_obj_add_flag(podcastAsk_, LV_OBJ_FLAG_CLICKABLE);
 
-  lv_obj_t *question = centredLabel(podcastAsk_, &drehklang_text_font_20, theme::ink(), kPodQuestionY);
+  // A longer note (several lines) moves everything up and the buttons down.
+  const lv_coord_t questionY = longNote ? 70 : kPodQuestionY;
+  const lv_coord_t noteY = longNote ? 106 : kPodQuestionY + 56;
+  const lv_coord_t buttonY = longNote ? 238 : kPodButtonY;
+  lv_obj_t *question = centredLabel(podcastAsk_, &drehklang_text_font_20, theme::ink(), questionY);
   lv_label_set_text(question, questionText);
-  lv_obj_t *note = centredLabel(podcastAsk_, &drehklang_text_font_16, theme::structure(), kPodQuestionY + 56);
+  lv_obj_t *note = centredLabel(podcastAsk_, &drehklang_text_font_16, theme::structure(), noteY);
   lv_label_set_text(note, noteText);
 
   const lv_coord_t left = (drivers::kLcdHorRes - 2 * kPodButtonWidth - kPodButtonGap) / 2;
-  lv_obj_t *no = podButton(podcastAsk_, "Not now", left, kPodButtonY, onPodcastAskAnswered, this);
+  lv_obj_t *no = podButton(podcastAsk_, "Not now", left, buttonY, onPodcastAskAnswered, this);
   theme::styleSecondaryButton(no);
   lv_obj_set_user_data(no, nullptr);
-  lv_obj_t *yes = podButton(podcastAsk_, yesText, left + kPodButtonWidth + kPodButtonGap, kPodButtonY,
+  lv_obj_t *yes = podButton(podcastAsk_, yesText, left + kPodButtonWidth + kPodButtonGap, buttonY,
                             onPodcastAskAnswered, this);
   theme::stylePrimaryButton(yes);
   lv_obj_set_user_data(yes, yes);
+}
+
+// Updates run only when asked (SessionPolicy.h). The first time, a word on
+// why: the device is the update's while it runs.
+void ScreenManager::requestPodcastUpdate() {
+  if (!podcastRunner_) return;
+  constexpr const char *kIntroKey = "podintro";
+  uint8_t seen = 0;
+  if (settings_.getU8(kIntroKey, seen) && seen) {
+    podcastRunner_->requestNow();
+    return;
+  }
+  askQuestion("Update podcasts",
+              "WLAN and music do not fit in memory together: music stops while it loads, and "
+              "Drehklang restarts when it is done. So it loads only when you start it.",
+              "Update",
+              [this](bool now) {
+                settings_.setU8("podintro", 1);
+                if (now && podcastRunner_) podcastRunner_->requestNow();
+              },
+              /*longNote=*/true);
 }
 
 void ScreenManager::onPodcastAskAnswered(lv_event_t *e) {
@@ -332,7 +353,7 @@ void ScreenManager::onPodcastRow(const Screen &screen, int itemId) {
       tabs_.activeStack().push(Screen{ScreenKind::PodcastsNew, {}});
       render();
     } else if (itemId == kPodUpdateRow) {
-      if (podcastRunner_) podcastRunner_->requestNow();
+      requestPodcastUpdate();
     } else {
       navigation::ScreenParams params;
       params.row = static_cast<uint16_t>(itemId - kPodFirstShowRow);
@@ -380,9 +401,7 @@ void ScreenManager::onPodcastRow(const Screen &screen, int itemId) {
                   messages_.show("Loads with the next update", kPodMessageAnchor, millis());
                   return;
                 }
-                // Paused here, so the update does not ask a second time.
-                if (playback_.state() == playback::PlaybackState::Playing) playback_.togglePlayPause(millis());
-                if (podcastRunner_) podcastRunner_->requestNow();
+                requestPodcastUpdate();
               });
 }
 

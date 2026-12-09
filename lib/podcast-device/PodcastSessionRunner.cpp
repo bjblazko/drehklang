@@ -13,7 +13,6 @@ namespace {
 // The JSON-free text files a user edits on the USB drive.
 constexpr const char *kFeedsTxt = "/Podcasts/feeds.txt";
 constexpr const char *kPodcastDir = "/Podcasts";
-constexpr const char *kNoNetworkKey = "podnonet";
 // Deep enough for an mbedTLS handshake and the RSS parser; in PSRAM, so it
 // costs no internal RAM (AGENTS.md: mostly-idle tasks keep stacks there).
 constexpr uint32_t kTaskStackBytes = 16384;
@@ -34,19 +33,12 @@ std::optional<podcast::SessionRecord> PodcastSessionRunner::begin(uint32_t nowMs
   std::vector<uint8_t> bytes;
   if (blobs_.getBlob(podcast::kWifiKey, bytes)) storedCredentials_ = podcast::decodeWifi(bytes);
   if (files_.read(podcast::kWifiFile, bytes)) fileCredentials_ = podcast::parseWifiTxt(text(bytes));
-  uint8_t noNetwork = 0;
-  if (settings_.getU8(kNoNetworkKey, noNetwork)) lastFoundNoNetwork_ = noNetwork != 0;
   reloadFeeds();
 
   std::optional<podcast::SessionRecord> record;
   if (blobs_.getBlob(podcast::kSessionRecordKey, bytes)) {
     record = podcast::decodeSessionRecord(bytes);
     blobs_.removeBlob(podcast::kSessionRecordKey);
-  }
-  if (record) {
-    // This boot is a session's own restart: the next one is a slot away.
-    sessionSinceBoot_ = true;
-    lastSessionMs_ = nowMs;
   }
   return record;
 }
@@ -63,11 +55,9 @@ void PodcastSessionRunner::reloadFeeds() {
   feeds_ = podcast::mergeFeeds(sources);
 }
 
-void PodcastSessionRunner::fillInputs(podcast::SessionInputs &in, uint32_t nowMs) const {
+void PodcastSessionRunner::fillInputs(podcast::SessionInputs &in) const {
   in.haveCredentials = credentials().has_value();
   in.haveFeeds = !feeds_.empty();
-  in.msSinceLastSession = sessionSinceBoot_ ? nowMs - lastSessionMs_ : podcast::kNoSessionYet;
-  in.lastSessionFoundNoNetwork = lastFoundNoNetwork_;
 }
 
 void PodcastSessionRunner::forgetWifi() {
@@ -153,7 +143,6 @@ void PodcastSessionRunner::persistResults() {
     blobs_.setBlob(podcast::kWifiKey, podcast::encode(*fileCredentials_));
     files_.remove(podcast::kWifiFile);
   }
-  settings_.setU8(kNoNetworkKey, record_.outcome == podcast::SessionOutcome::NoNetwork ? 1 : 0);
   blobs_.setBlob(podcast::kSessionRecordKey, podcast::encode(record_));
 }
 

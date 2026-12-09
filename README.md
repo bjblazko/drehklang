@@ -89,8 +89,8 @@ screens.
 - Play music stored on an SD card, in well-known formats.
 - Audio output via the onboard 3.5mm jack (PCM5100A DAC).
 - Control via the board's rotary encoder(s) + touch display.
-- Podcasts: subscribe in a file on the card, new episodes load by
-  themselves over WLAN (see [Podcasts](#podcasts)). Everything else
+- Podcasts: subscribe in a file on the card, new episodes load over
+  WLAN when you start an update (see [Podcasts](#podcasts)). Everything else
   stays offline.
 - Self care, for falling asleep: guided meditations and sleep sounds —
   noise and five soundscapes, each at its own level, until the sleep
@@ -349,12 +349,13 @@ its own memory and deletes the file (Settings > WLAN shows it and can
 forget it). That memory is not encrypted: someone who takes the device
 apart and reads its flash can read the password.
 
-New episodes load 30 seconds after the device starts and is left alone,
-then every 6 hours, or at once with Podcasts > Update now. Loading needs
-the memory music uses, so music stops for it — if something is playing,
-the device asks first — and the device restarts when it is done, back
-where it was. A new podcast brings its newest episode; older ones can be
-picked from its list (tap one marked "not loaded"). An episode heard to
+New episodes load when you start it: Podcasts > Update now, or tap an
+episode that is not on the card yet and choose "Now". Loading needs the
+memory music uses, so music stops for it, and the device restarts when
+it is done, back where it was — which is why it never starts by itself.
+A new podcast brings its newest episode, a known one up to three that
+are newer than the last update; older ones are queued from the podcast's
+list (tap one, "Not now" keeps it queued; a long press takes it off). An episode heard to
 the end is deleted after 5 days; a long press on an episode marks it
 played or new. When an episode ends, the next unplayed one follows: from
 the same podcast if it was started from that podcast's list, from any

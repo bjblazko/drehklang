@@ -936,36 +936,17 @@ void tickPodcasts(uint32_t now, bool displayOn) {
   if (now - lastCheckMs < 1000 || g_screenManager.podcastQuestionOpen()) return;
   lastCheckMs = now;
   drehklang::podcast::SessionInputs in;
-  in.msSinceBoot = now;
-  in.msSinceLastInput = now - g_lastInputMs;
   in.usbExported = exporting;
   // Self care sounds through the night: a session would stop it and restart.
   in.exclusiveScreenOpen =
       g_screenManager.exclusiveScreenOpen() || g_toneSession.running() || g_toneOutput.selfCareSounding();
-  in.playing = g_playback.state() == drehklang::playback::PlaybackState::Playing;
   in.charging = g_batteryMonitor.isCharging();
   in.batteryPercent = static_cast<uint8_t>(g_batteryMonitor.percent());
+  // Only when asked for (SessionPolicy.h): the music it stops was the
+  // user's own choice to stop.
   in.manualRequest = g_podcastRunner.takeManualRequest();
-  g_podcastRunner.fillInputs(in, now);
-  switch (drehklang::podcast::decide(in)) {
-    case SessionDecision::Start:
-      beginPodcastSession(now, !displayOn && !in.manualRequest);
-      break;
-    case SessionDecision::Ask:
-      // Never behind the lock screen: that is a pocket.
-      if (g_lockController.isLocked()) break;
-      g_idleTimer.noteActivity(now);
-      g_screenManager.askPodcastSync([](bool yes) {
-        if (yes) {
-          beginPodcastSession(millis(), false);
-        } else {
-          g_podcastRunner.skipUntilNextSlot(millis());
-        }
-      });
-      break;
-    case SessionDecision::No:
-      break;
-  }
+  g_podcastRunner.fillInputs(in);
+  if (drehklang::podcast::decide(in) == SessionDecision::Start) beginPodcastSession(now, false);
 }
 
 void loop() {

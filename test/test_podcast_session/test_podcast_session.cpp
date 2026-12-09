@@ -13,9 +13,6 @@ namespace {
 
 SessionInputs idleAtHome() {
   SessionInputs in;
-  in.msSinceBoot = 60000;
-  in.msSinceLastInput = 30000;
-  in.msSinceLastSession = kNoSessionYet;
   in.haveCredentials = true;
   in.haveFeeds = true;
   in.batteryPercent = 80;
@@ -63,68 +60,45 @@ void test_completion() {
   TEST_ASSERT_FALSE(isComplete(0, -1, true));
 }
 
-void test_idle_thirty_seconds_starts() {
+// Only when asked: a session stops the music and restarts the device,
+// so it never starts by itself (user, 2026-12-09).
+void test_never_by_itself() {
   SessionInputs in = idleAtHome();
-  in.msSinceLastInput = 29999;
   TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::No), static_cast<int>(decide(in)));
-  in.msSinceLastInput = 30000;
-  TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::Start), static_cast<int>(decide(in)));
 }
 
-void test_six_hours_between_sessions() {
+void test_when_asked_for() {
   SessionInputs in = idleAtHome();
-  in.msSinceLastSession = kIntervalMs - 1;
-  TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::No), static_cast<int>(decide(in)));
-  in.msSinceLastSession = kIntervalMs;
-  TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::Start), static_cast<int>(decide(in)));
-}
-
-void test_playing_asks() {
-  SessionInputs in = idleAtHome();
-  in.playing = true;
-  TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::Ask), static_cast<int>(decide(in)));
-}
-
-void test_playing_away_from_home_does_not_ask() {
-  SessionInputs in = idleAtHome();
-  in.playing = true;
-  in.lastSessionFoundNoNetwork = true;
-  TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::No), static_cast<int>(decide(in)));
-  in.playing = false;
+  in.manualRequest = true;
   TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::Start), static_cast<int>(decide(in)));
 }
 
 void test_blockers() {
   SessionInputs in = idleAtHome();
+  in.manualRequest = true;
   in.usbExported = true;
   TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::No), static_cast<int>(decide(in)));
   in = idleAtHome();
+  in.manualRequest = true;
   in.exclusiveScreenOpen = true;
   TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::No), static_cast<int>(decide(in)));
   in = idleAtHome();
+  in.manualRequest = true;
   in.haveCredentials = false;
   TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::No), static_cast<int>(decide(in)));
   in = idleAtHome();
+  in.manualRequest = true;
   in.haveFeeds = false;
   TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::No), static_cast<int>(decide(in)));
 }
 
 void test_low_battery_waits_for_the_charger() {
   SessionInputs in = idleAtHome();
+  in.manualRequest = true;
   in.batteryPercent = 19;
   TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::No), static_cast<int>(decide(in)));
   in.charging = true;
   TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::Start), static_cast<int>(decide(in)));
-}
-
-void test_manual_request_skips_the_timers() {
-  SessionInputs in = idleAtHome();
-  in.msSinceLastInput = 0;
-  in.msSinceLastSession = 1000;
-  in.manualRequest = true;
-  TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::Start), static_cast<int>(decide(in)));
-  in.usbExported = true;
-  TEST_ASSERT_EQUAL(static_cast<int>(SessionDecision::No), static_cast<int>(decide(in)));
 }
 
 void test_session_record_round_trip() {
@@ -182,13 +156,10 @@ int main(int, char **) {
   RUN_TEST(test_other_statuses_fail);
   RUN_TEST(test_resume_asks_from_the_part_size);
   RUN_TEST(test_completion);
-  RUN_TEST(test_idle_thirty_seconds_starts);
-  RUN_TEST(test_six_hours_between_sessions);
-  RUN_TEST(test_playing_asks);
-  RUN_TEST(test_playing_away_from_home_does_not_ask);
+  RUN_TEST(test_never_by_itself);
+  RUN_TEST(test_when_asked_for);
   RUN_TEST(test_blockers);
   RUN_TEST(test_low_battery_waits_for_the_charger);
-  RUN_TEST(test_manual_request_skips_the_timers);
   RUN_TEST(test_session_record_round_trip);
   RUN_TEST(test_session_record_rejects_truncation_and_unknown_outcome);
   RUN_TEST(test_session_record_message);

@@ -35,9 +35,7 @@ restart. Rebuilding the core with WLAN and TLS in PSRAM
 ## Decision
 
 1. **WLAN on the S3, exclusively, and every session ends in
-   `esp_restart()`.** Music stops for a session; if it was playing, the
-   device asks first ("Load new podcast episodes? Music stops
-   meanwhile."), never behind the lock screen. The restart is how the
+   `esp_restart()`.** Music stops for a session. The restart is how the
    network stack's memory comes back; the resume record (ADR 0012) brings
    the user back, paused, and a dark display stays dark.
    Rejected: WLAN beside playback (does not fit); the U4WDH fetching over
@@ -46,11 +44,15 @@ restart. Rebuilding the core with WLAN and TLS in PSRAM
 2. **mbedTLS allocates from PSRAM**, set at run time with
    `mbedtls_platform_set_calloc_free()` before any handshake.
    Certificates are verified with the core's built-in bundle.
-3. **When:** 30 s after boot with no input, then every 6 h, or "Update
-   now" (`podcast::decide()`). Not during the USB drive, a game, a film,
-   the dictaphone, the tone generator, or on a low battery without the
-   charger. A session's own restart counts as a session; after one that
-   found no WLAN, playing music is not interrupted to ask.
+3. **When:** only when the user asks -- Podcasts > Update now, or "Now"
+   on an episode that is not on the card (`podcast::decide()`); the first
+   time with a word on why it takes the device. Not during the USB drive,
+   a game, a film, the dictaphone, the tone generator, Self care, or on a
+   low battery without the charger. Until 2026-12-09 sessions also started
+   by themselves (30 s after boot, then every 6 h) and asked while music
+   played; the user turned that down -- the question came back every
+   minute after "no" (a session-since-boot check never let it count), and
+   a device that is switched on to listen should not be taken away.
 4. **What:** a new feed brings its newest episode; later, up to 3 newer
    ones per feed and session, plus anything the user queued from the
    feed's list. "Newer" is measured against the newest date the feed had
